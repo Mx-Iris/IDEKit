@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 编辑器底栏</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 编辑器底栏</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-editor-bottom-bar.md</code></dd></div>
+    <div><dt>关联提案</dt><dd><a href="draft-navigation-overlay.html">分栏选择浮层</a> · <a href="draft-exhibit-gallery.html">代码片段画廊</a></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>编辑区底部加一条横贯全部分栏的栏。两端放宿主的固定按钮，中间一侧放焦点分栏自己的条目，例如行列号。焦点换到别的分栏，这部分条目跟着换；窗口变窄时，后侧离边最远的先隐藏。编辑器的内容从栏底下穿过，滚到底时最后一行仍能完整露出来。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>IDEKit 只有编辑区顶部的栏。</strong> 标签栏、跳转栏和它们的尺寸（<code>EditorPaneBarMetrics</code>）都有，底部什么都没有。光标在哪、选中了多少、调试区开关这类一直要看见的东西没有固定的位置。</li>
+    <li><strong>自己搭容易错在三处。</strong> 每个分栏各放一条栏，分栏一多就很碎；栏直接盖在编辑器上，最后几行滚不出来；焦点切换时要自己摘下旧条目、换上新条目，还要排好与固定按钮的先后。</li>
+    <li><strong>栏本身的排布规则已经有了。</strong> AppKitPlus 新增的 <code>NSControlBar</code> 管分组、分隔线、伸缩和隐藏，这里只差把它接到编辑区上。</li>
+  </ul>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <p>一个包住编辑区的容器视图 <code>EditorBottomBarContainerView</code>，里面是一条 <code>EditorBottomBar</code>；条目由内容对象 <code>EditorBottomBarContent</code> 提供。</p>
+  <ul>
+    <li><strong>两份内容</strong>：
+      <ul>
+        <li>栏自己的 <code>areaContent</code>：宿主的固定条目，一直显示，例如调试区开关；</li>
+        <li><code>editorContent</code>：焦点分栏的条目。每个分栏的控制器各持有一份 <code>EditorBottomBarContent</code>，焦点变了，宿主把新的那份交给栏。这与 <code>UINavigationItem</code> 跟着视图控制器走是同一个思路。</li>
+      </ul>
+    </li>
+    <li><strong>先后</strong>：固定条目在最外边，分栏的条目在里面。这样切换焦点时固定按钮不挪位置，窗口变窄时也是分栏的条目先隐藏。</li>
+    <li><strong>更新</strong>：分栏随时可以改自己那份内容的分组，栏正显示着它就立刻跟上；没显示的那份只记着。只改文字的条目不用动分组。</li>
+    <li><strong>文字条目 <code>EditorStatusTextItem</code></strong>：样式照 Xcode 的行列号。文字为空时自己隐藏；放不下时整个隐藏，不截断成半截数字。文字写什么由宿主定，Xcode 的四种写法记在使用指南里。</li>
+    <li><strong>内容从栏底下穿过</strong>：容器把分栏内容铺满整个区域，并把栏的高度加进它的底部安全区。</li>
+    <li><strong>背景</strong>：
+      <ul>
+        <li>开着 <code>AppleInternal</code> trait 且是 macOS 26 起：底部边缘效果，与 Xcode 一样；</li>
+        <li>其余情况：系统的 <code>headerView</code> 材质（<code>NSVisualEffectView</code>，窗口内混合）。</li>
+      </ul>
+    </li>
+    <li><strong>侧边栏盖住编辑区的一部分时</strong>：背景铺满，条目只排在没被盖住的那段里。</li>
+    <li><strong>隐藏</strong>：<code>isBottomBarHidden</code> 收起整条栏，内容的底部安全区随之还原。没有条目时栏仍在，与 Xcode 一致，要不要收起由宿主定。</li>
+    <li><strong>点击与指针</strong>：栏的空白处接住点击，不落到底下的编辑器；指针在栏上是箭头，不是文本光标。</li>
+    <li><strong>无障碍</strong>：栏是一个组，名字是「Editor Bottom Bar」。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>每个分栏各一条栏</strong>：Xcode 不这样做，分栏多了很碎。</li>
+    <li><strong>条目提供者的登记机制与优先级</strong>：Xcode 要让几十个互不相识的插件往同一条栏里放东西，这里只有宿主和焦点分栏两处。</li>
+    <li><strong>调试区顶部的位置</strong>：IDEKit 没有调试区；宿主可以把 <code>EditorBottomBar</code> 单独放到别处。</li>
+    <li><strong>拖空白处移动分栏</strong>：要改分栏视图的命中范围，没有调试区时也用不上。</li>
+    <li><strong>溢出菜单</strong>：Xcode 没有，<code>NSControlBar</code> 也不做。</li>
+    <li><strong>算出行列号</strong>：要认识文本，归编辑器。</li>
+    <li><strong>显示与隐藏的动画</strong>：先直接到位。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>宿主或 AppKitPlus 已有</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 392" role="img" aria-label="Types and ownership">
+    <rect class="group" x="10" y="10" width="980" height="290" rx="10"/>
+    <text class="group-label" x="22" y="30">IDEKit / BottomBar</text>
+    <rect class="box-added" x="25" y="44" width="400" height="60" rx="6"/><text x="35" y="63">EditorBottomBarContainerView</text><text class="caption" x="35" y="81">public; content, safe area, background</text>
+    <rect class="box-added" x="25" y="150" width="400" height="60" rx="6"/><text x="35" y="169">EditorBottomBar</text><text class="caption" x="35" y="187">public; merges two contents, top border</text>
+    <rect class="box-added" x="560" y="80" width="415" height="60" rx="6"/><text x="570" y="99">areaContent : EditorBottomBarContent</text><text class="caption" x="570" y="117">the host's fixed items, outermost</text>
+    <rect class="box-added" x="560" y="160" width="415" height="60" rx="6"/><text x="570" y="179">editorContent : EditorBottomBarContent?</text><text class="caption" x="570" y="197">the focused pane's items, inside</text>
+    <rect class="box-added" x="560" y="236" width="415" height="50" rx="6"/><text x="570" y="255">EditorStatusTextItem : NSControlBarItem</text><text class="caption" x="570" y="273">"Line: 12  Col: 5"; hidden when empty</text>
+    <rect class="box-kept" x="25" y="326" width="400" height="50" rx="6"/><text x="35" y="345">NSControlBar (AppKitPlus)</text><text class="caption" x="35" y="363">groups, separators, hiding</text>
+    <rect class="box-kept" x="560" y="326" width="415" height="50" rx="6"/><text x="570" y="345">contentView</text><text class="caption" x="570" y="363">the host's split view of panes</text>
+    <path class="arrow" d="M 225 104 L 225 150"/>
+    <path class="arrow" d="M 425 172 L 490 172 L 490 110 L 560 110"/>
+    <path class="arrow" d="M 425 188 L 560 188"/>
+    <path class="arrow arrow-weak" d="M 767 220 L 767 236"/>
+    <path class="arrow" d="M 225 210 L 225 326"/>
+    <path class="arrow" d="M 425 74 L 525 74 L 525 351 L 560 351"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：容器管布局与背景，栏管合并，条目各归各的来源。</p>
+  <div class="figure">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="What happens when the focus moves">
+    <rect class="box-kept" x="10" y="20" width="230" height="60" rx="6"/><text x="20" y="39">focus moves</text><text class="caption" x="20" y="57">host sets editorContent</text>
+    <rect class="box-added" x="275" y="20" width="210" height="60" rx="6"/><text x="285" y="39">old content</text><text class="caption" x="285" y="57">lets go of the bar</text>
+    <rect class="box-added" x="520" y="20" width="215" height="60" rx="6"/><text x="530" y="39">merge</text><text class="caption" x="530" y="57">area outside, editor inside</text>
+    <rect class="box-kept" x="770" y="20" width="220" height="60" rx="6"/><text x="780" y="39">NSControlBar</text><text class="caption" x="780" y="57">swaps items in next layout</text>
+    <rect class="box-kept" x="10" y="110" width="230" height="60" rx="6"/><text x="20" y="129">pane changes groups</text><text class="caption" x="20" y="147">content shown in a bar?</text>
+    <rect class="box-kept" x="275" y="184" width="210" height="56" rx="6"/><text x="285" y="203">not shown</text><text class="caption" x="285" y="221">only remembered</text>
+    <rect class="box-kept" x="10" y="184" width="230" height="56" rx="6"/><text x="20" y="203">caret moves</text><text class="caption" x="20" y="221">positionItem.text = …</text>
+    <rect class="box-added" x="520" y="184" width="215" height="56" rx="6"/><text x="530" y="203">EditorStatusTextItem</text><text class="caption" x="530" y="221">label resizes</text>
+    <path class="arrow" d="M 240 50 L 275 50"/>
+    <path class="arrow" d="M 485 50 L 520 50"/>
+    <path class="arrow" d="M 735 50 L 770 50"/>
+    <path class="arrow" d="M 240 132 L 627 132 L 627 80"/>
+    <path class="arrow arrow-weak" d="M 240 156 L 380 156 L 380 184"/>
+    <path class="arrow" d="M 125 240 L 125 246 L 500 246 L 500 212 L 520 212"/>
+    <path class="arrow" d="M 735 212 L 880 212 L 880 80"/>
+  </svg>
+  </div>
+  <p class="figure-caption">换焦点与改分组都走合并；只改文字不碰分组。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>宿主提供的内容</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 420" role="img" aria-label="Bottom bar wireframe">
+    <rect class="group" x="10" y="10" width="980" height="290" rx="10"/>
+    <text class="group-label" x="22" y="30">EditorBottomBarContainerView : LayerBackedView</text>
+    <rect class="box-kept" x="25" y="42" width="465" height="246" rx="6"/><text x="35" y="61">pane A : NSScrollView</text><text class="caption" x="35" y="79">text passes under the bar</text>
+    <rect class="box-kept" x="510" y="42" width="465" height="246" rx="6"/><text x="520" y="61">pane B : NSScrollView, focused</text><text class="caption" x="520" y="79">bottom safe area grows by the bar</text>
+    <rect class="box-added" x="20" y="236" width="960" height="56" rx="4"/>
+    <text x="36" y="262">[debug area] ¦ [branch]</text><text x="660" y="262">Line: 12  Col: 5 ¦ [minimap]</text>
+    <text class="caption" x="36" y="282">areaContent</text><text class="caption" x="150" y="282">editorContent</text><text class="caption" x="660" y="282">editorContent</text><text class="caption" x="830" y="282">areaContent</text>
+    <text class="caption" x="400" y="270">EditorBottomBar, 1 + 36 pt</text>
+    <rect class="box-added" x="20" y="336" width="430" height="44" rx="4"/><text x="36" y="363">[debug area] ¦ [branch]</text><text x="350" y="363">[minimap]</text>
+    <text class="caption" x="20" y="400">narrower: the pane's trailing item goes first, as a whole</text>
+  </svg>
+  </div>
+  <p class="figure-caption">焦点在右边的分栏。没有条目时栏仍在；<code>isBottomBarHidden</code> 时整条收起。</p>
+  <div class="tree"><ul><li><span class="node node-added">EditorBottomBarContainerView <span class="type">: LayerBackedView</span></span><ul><li><span class="node node-added">captureView <span class="type">: NSView</span></span><span class="note">仅 AppleInternal 且 macOS 26 起；在内容后面，框住底部那一条</span></li><li><span class="node">contentView</span><span class="note">宿主的分栏；底部安全区加一个栏高</span></li><li><span class="node node-added">background</span><span class="note">ScrollPocketView(edge: .bottom)，或 headerView 材质的 NSVisualEffectView；不接点击</span></li><li><span class="node node-added">EditorBottomBar <span class="type">: LayerBackedView</span></span><span class="note">无障碍组「Editor Bottom Bar」</span><ul><li><span class="node node-added">borderView <span class="type">: LayerBackedView</span></span><span class="note">1 pt，separatorColor</span></li><li><span class="node node-added">NSControlBar</span><span class="note">左右缩 8、上下缩 2；左右钉在安全区上</span><ul><li><span class="node">area items</span><span class="note">宿主的按钮，action 归宿主</span></li><li><span class="node">editor items</span><span class="note">来自焦点分栏</span><ul><li><span class="node node-added">EditorStatusTextItem <span class="type">: NSControlBarItem</span></span><span class="note">文字由分栏设</span></li></ul></li></ul></li></ul></li></ul></li></ul></div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>AppKitPlus 的最低版本升到含 <code>NSControlBar</code> 的那一版</td><td>栏的排布靠它</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKit/BottomBar/EditorBottomBarContent.swift</code> · <code>EditorBottomBarContent</code></td><td><span class="tag tag-added">新增</span></td><td>一处来源的前侧、后侧分组；改动时通知正显示它的栏</td><td>分栏各持一份，换焦点只换引用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKit/BottomBar/EditorBottomBar.swift</code> · <code>EditorBottomBar</code></td><td><span class="tag tag-added">新增</span></td><td>内含 <code>NSControlBar</code> 与上边线；合并两份内容</td><td>栏本身</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKit/BottomBar/EditorStatusTextItem.swift</code> · <code>EditorStatusTextItem</code></td><td><span class="tag tag-added">新增</span></td><td>文字条目的样式、空时隐藏、不截断</td><td>最常见的条目，样式要一致</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/IDEKit/BottomBar/EditorBottomBarContainerView.swift</code> · <code>EditorBottomBarContainerView</code></td><td><span class="tag tag-added">新增</span></td><td>铺满内容、底部安全区、背景、隐藏</td><td>三处容易搭错的地方收在一起</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/IDEKitTests/EditorBottomBarTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>合并次序、切换、文字条目、安全区、点击</td><td>行为</td><td class="numeric">1–3</td></tr>
+      <tr><td><code>Examples/IDEKitExample/IDEKitExample/Demos/EditorBottomBarDemoViewController.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两个文本分栏加一条底栏</td><td>演示与验收</td><td class="numeric">4</td></tr>
+      <tr><td><code>Examples/IDEKitExample/IDEKitExample/Catalog/DemoCatalog.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>登记这一页</td><td>示例入口</td><td class="numeric">4</td></tr>
+      <tr><td><code>Documentations/Guides/EditorBottomBar.md</code></td><td><span class="tag tag-added">新增</span></td><td>怎么接、焦点切换、Xcode 的文字写法、契约</td><td>宿主怎么用</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/Internal/AppKitRegressionContracts.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加「编辑器底栏」一节</td><td>看着能简化、其实不能</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/README.md</code>、<code>Documentations/Evolutions/README.md</code>、<code>README.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记指南与提案、能力清单、目录说明、示例的启动参数</td><td>索引</td><td class="numeric">4、5</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>调用点</summary>
+    <div class="details-body">
+<pre><code>// Once
+let container = EditorBottomBarContainerView(contentView: splitView)
+container.bottomBar.areaContent.leadingItemGroups = [[debugAreaItem]]
+container.bottomBar.areaContent.trailingItemGroups = [[minimapItem]]
+
+// In the controller of a pane
+let positionItem = EditorStatusTextItem()
+lazy var bottomBarContent = EditorBottomBarContent(trailingItemGroups: [[positionItem]])
+
+func selectionDidChange() {
+    positionItem.text = "Line: \(line)  Col: \(column)"
+}
+
+// Whenever the focus moves
+container.bottomBar.editorContent = paneController(for: editorArea.focusedPaneIdentifier)?.bottomBarContent</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>公开接口</summary>
+    <div class="details-body">
+<pre><code>/// What one source shows in an `EditorBottomBar`: the host itself, or the editor of a pane.
+@MainActor
+public final class EditorBottomBarContent {
+    public init(leadingItemGroups: [[NSControlBarItem]] = [], trailingItemGroups: [[NSControlBarItem]] = [])
+
+    /// Groups in visual order, from the leading edge.
+    public var leadingItemGroups: [[NSControlBarItem]]
+
+    /// Groups in visual order, up to the trailing edge.
+    public var trailingItemGroups: [[NSControlBarItem]]
+}
+
+/// A bar along the bottom of an editor area, with items of the host at both ends and those of the
+/// focused pane between them.
+@MainActor
+public final class EditorBottomBar: LayerBackedView {
+    /// The host's items. They stay while the focus moves, outside of the pane's.
+    public let areaContent: EditorBottomBarContent
+
+    /// The items of the pane with the focus. Content shows in one bar at a time.
+    public var editorContent: EditorBottomBarContent?
+}
+
+/// Lays out an editor area with a bottom bar that the content passes under.
+@MainActor
+public final class EditorBottomBarContainerView: LayerBackedView {
+    public let contentView: NSView
+    public let bottomBar: EditorBottomBar
+
+    /// The bar leaves no room behind while it is hidden. Default: `false`.
+    public var isBottomBarHidden: Bool
+
+    public init(contentView: NSView)
+}
+
+/// A line of text in a bar, such as the position of the caret.
+///
+/// It is hidden while it is empty, and whenever there is no room for all of it.
+public final class EditorStatusTextItem: NSControlBarItem {
+    public init(text: String = "")
+    public var text: String
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>栏</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>合并</strong>：前侧 = <code>areaContent</code> 的组 + <code>editorContent</code> 的组；后侧 = <code>editorContent</code> 的组 + <code>areaContent</code> 的组。两份内容的组不会并成一组，中间总有分隔线。</li>
+        <li><strong>不另设标脏</strong>：两份内容一变就把合并好的数组交给 <code>NSControlBar</code>，它自己攒到下一趟布局。</li>
+        <li><strong>内容指回栏</strong>：弱引用。把一份内容交给另一条栏时，先让原来那条的 <code>editorContent</code> 变成 <code>nil</code>，否则同一个 item 会同时在两条栏里，<code>NSControlBar</code> 会断言。</li>
+        <li><strong>高度</strong>：<code>NSControlBar</code> 的固有高度加 1 pt 边线，不自己写死 36 与 27。</li>
+        <li><strong>边距</strong>：<code>controlBar.contentInsets</code> 上下 2、左右 8。<code>controlBar</code> 左右钉在安全区上，避开侧边栏；窗口圆角由它自己让。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>文字条目</summary>
+    <div class="details-body">
+      <ul>
+        <li>视图是单行标签：11 号 medium、<code>monospacedDigitSystemFont</code>、<code>secondaryLabelColor</code>；item 两侧边距各 6。</li>
+        <li>宽度方式用「固定」，改 <code>text</code> 时标签自己 <code>sizeToFit()</code>，栏看到它的大小变了会重排。不用「贴合内容」：那种方式放不下时会压窄，数字被截掉一半反而误导人。</li>
+        <li><code>text</code> 为空时设 <code>isHidden</code>，旁边的分隔线随之消失。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>容器</summary>
+    <div class="details-body">
+      <ul>
+        <li>从后到前：<code>captureView</code>（有的话）、<code>contentView</code>、背景、栏。<code>captureView</code>、背景与栏都框在底部那一条。</li>
+        <li><code>contentView.additionalSafeAreaInsets.bottom</code> 设成栏的总高，隐藏时设 0。高度在一个系统上是固定的，不需要跟踪栏的大小变化。</li>
+        <li>栏自己接住点击；另设一块箭头的指针区域。底下的文本视图会不会在栏上仍显示文本光标，是推测，步骤 3 里实测。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+
+  <details>
+    <summary>Xcode 的底栏怎么工作</summary>
+    <div class="details-body">
+      <p>读自 Xcode 27.2（27B52）的代码，除标明「推测」外都读过汇编。</p>
+      <ul>
+        <li><strong>整个编辑区只有一条</strong>，不是每个分栏一条。编辑器被隐藏、只剩调试区时，它挪到调试区顶部。</li>
+        <li><strong>尺寸</strong>：内容高 36（macOS 26 起的设计）或 27（之前），上边另有 1 pt 边线；条目区左右各缩 8、上下各缩 2。</li>
+        <li><strong>背景</strong>：栏自己不画。底下另铺一块滚动边缘效果，把滚到栏底下的内容模糊、压暗。编辑器的内容从栏底下穿过。</li>
+        <li><strong>条目来源</strong>：各处登记的提供者每次一起交出条目，按优先级混排。编辑器一侧的条目来自最后活动的那个编辑器，焦点一换就重新收集。</li>
+        <li><strong>刷新</strong>：只标脏，下一次布局时统一收集一遍。只有条目增减才走这条路；行列号变了直接改标签的文字。</li>
+        <li><strong>放不下时</strong>：前侧不隐藏；后侧离边最远的先隐藏。</li>
+        <li><strong>没有条目时</strong>栏照样在，是一条空栏。</li>
+        <li><strong>行列号</strong>：在后侧，11 号 medium 字重、等宽数字、次要文字色，左右各留 6。文字有四种：<code>Line: 12  Col: 5</code>（中间两个空格）、<code>N characters</code>、<code>N lines</code>、<code>N selected ranges</code>。点它没有反应。</li>
+        <li><strong>拖栏的空白处</strong>可以移动编辑区与调试区之间的分栏。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>依赖已有的能力</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>AppKitPlus 的 <code>NSControlBar</code></strong>（四个步骤都已实现，还没合并，最新发布的 0.30.0 不含它）：
+          <ul>
+            <li><code>leadingItemGroups</code>、<code>trailingItemGroups</code> 是二维数组，外层是组，组间自动画分隔线；</li>
+            <li><code>NSControlBarItem(view:)</code> 有宽度方式、最小与最大宽度、两侧边距和 <code>isHidden</code>；</li>
+            <li>改分组或 item 的属性只标脏，下一趟布局一起生效；新旧分组里都有的 item，视图留在原处；</li>
+            <li>固有高度 36 或 27，与 Xcode 一致；贴着窗口底角时两侧自动多缩；不画背景与边线。</li>
+          </ul>
+        </li>
+        <li><strong>UIFoundation 的 <code>ScrollPocketView(edge: .bottom)</code></strong>（<code>AppleInternal</code> trait，macOS 26 起）：不属于任何滚动视图的一块滚动边缘效果，能同时盖住并排的几个滚动视图。它的 <code>captureView</code> 要放在被盖内容的后面、同一位置。Xcode 的底栏用的就是这种做法。</li>
+        <li><strong><code>NSView.additionalSafeAreaInsets</code></strong>（macOS 11 起）：设在分栏容器上，底边挨着它的各个滚动视图会自动把内容多缩一截。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+
+  <h3>源码兼容性（source compatibility）</h3>
+  <p>纯新增。AppKitPlus 的最低版本要升，宿主跟着解析到新版。</p>
+  <h3>下游影响</h3>
+  <p>本仓库只动 <code>IDEKit</code>。<code>IDEKitCore</code> 不变。</p>
+  <h3>文档与示例</h3>
+  <p>release note 写一句：新增编辑器底栏 <code>EditorBottomBarContainerView</code>。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p><strong>前提</strong>：AppKitPlus 发布了含 <code>NSControlBar</code> 的版本。在那之前不动工。</p>
+  <ol>
+    <li><strong>内容与栏</strong> —— <code>Package.swift</code>、<code>EditorBottomBarContent.swift</code>、<code>EditorBottomBar.swift</code>
+      <ul>
+        <li>依赖：无</li>
+        <li>行为：
+          <ul>
+            <li>固定条目在两端最外边，分栏的条目在里面，两份之间有分隔线</li>
+            <li>换 <code>editorContent</code> 后旧条目离开、新条目出现，固定条目的视图没有被移出再加回</li>
+            <li>改正在显示的内容，栏跟着变；改没显示的内容，栏不变，换上它时是最新的</li>
+            <li><code>editorContent</code> 设成 <code>nil</code> 后只剩固定条目</li>
+            <li>一份内容交给另一条栏后，原来那条不再显示它</li>
+            <li>栏变窄时分栏的后侧条目先隐藏，固定的后侧条目后隐藏，前侧不隐藏</li>
+            <li>栏销毁后内容不留着它</li>
+          </ul>
+        </li>
+        <li>验收：<code>queued-build swift test --filter EditorBottomBarTests</code> 两种 trait 配置各跑一次 → 退出码 0，有汇总行（只有单元测试）</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>文字条目</strong> —— <code>EditorStatusTextItem.swift</code>
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：
+          <ul>
+            <li>文字变长、变短后，旁边的条目跟着移动，分组没有重设</li>
+            <li>文字为空时连同分隔线一起消失，再有文字时回来</li>
+            <li>放不下时整个隐藏，不截断</li>
+            <li>数字等宽：<code>111</code> 与 <code>888</code> 一样宽</li>
+          </ul>
+        </li>
+        <li>验收：同一条命令 → 退出码 0（只有单元测试）</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>容器</strong> —— <code>EditorBottomBarContainerView.swift</code>
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：
+          <ul>
+            <li>内容铺满容器；并排的两个滚动视图底部都多缩一个栏高，滚到底时最后一行在栏的上边</li>
+            <li><code>isBottomBarHidden</code> 后安全区还原，恢复后再加回</li>
+            <li>两种 trait 配置各用自己的背景；背景不接点击</li>
+            <li>点栏的空白处，底下的视图收不到</li>
+            <li>侧边栏盖住一部分时，条目从安全区里开始排，背景铺满</li>
+          </ul>
+        </li>
+        <li>验收：同一条命令 → 退出码 0；指针形状与背景效果放到步骤 4 的示例里看</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>示例页</strong> —— <code>EditorBottomBarDemoViewController.swift</code>、<code>DemoCatalog.swift</code>、<code>AGENTS.md</code>
+      <ul>
+        <li>依赖：步骤 2、3</li>
+        <li>行为：两个文本分栏，点哪个哪个有焦点，行列号跟着光标走；<code>-IDEKitExampleDemo editorBottomBar</code>，状态 <code>trailingPane</code>（焦点在右边）、<code>narrow</code>（窗口收窄）、<code>scrolledToEnd</code>（两边滚到底）</li>
+        <li>验收：三个状态在浅色、深色下各截一张图 → 与「界面原型图」一致；<code>scrolledToEnd</code> 里两边最后一行都完整露在栏上面，栏底下隐约有内容</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>文档</strong> —— 使用指南、回归契约、索引
+      <ul>
+        <li>依赖：步骤 4</li>
+        <li>行为：指南里的例子能编译；契约写明内容对象只能在一条栏里、文字条目为什么不用贴合内容、<code>captureView</code> 为什么在内容后面</li>
+        <li>验收：<code>queued-build swift test</code> 两种 trait 配置各跑一次 → 退出码 0、零警告、汇总行齐全</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">检查点 C1：像 Xcode 那样的一条底栏 —— 依赖：步骤 1–5</p>
+    <ul>
+      <li>验收：要你看，在示例页里试：
+        <ul>
+          <li>在两个分栏之间切换焦点，行列号跟着换，两端的按钮不动</li>
+          <li>把窗口慢慢收窄再拉宽，行列号先整个消失，再完整回来</li>
+          <li>指针移到栏上变成箭头，点空白处光标不动</li>
+          <li>快速滚动时栏底下的模糊效果不闪</li>
+        </ul>
+      </li>
+      <li>证据：（实现时填）</li>
+    </ul>
+  </div>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>拖空白处移动分栏</strong>：等有宿主在编辑区下面放了调试区再做。</li>
+    <li><strong>显示与隐藏的动画</strong>：等有宿主需要频繁收起底栏再说。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>8 条，最近一条：状态改为 Accepted</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-22</td><td>Created as Draft</td><td>从 Xcode 移植的第三个编辑器组件；行列号与常驻开关没有固定位置</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>可选工序：用了带验收，没用独立方案对比、做小实验</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>用内容对象，不照搬 Xcode 的提供者登记与优先级</td><td>只有宿主和焦点分栏两处来源；各持一份、换焦点只换引用，与 <code>UINavigationItem</code> 同一思路</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>不用 <code>NSSplitViewItemAccessoryViewController</code></td><td>系统自带底部附件与边缘效果，但只有 macOS 26 起才有，还要求编辑区是 <code>NSSplitViewController</code> 的一栏；14 与 15 得另写一套</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>固定条目放最外边</td><td>切换焦点时不挪位置，变窄时最后才隐藏</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>不提供拼行列号的函数</td><td>有的编辑器显示地址而不是行列；写法记在指南里</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>等 AppKitPlus 发版再动工</td><td>0.30.0 不含 <code>NSControlBar</code>；包对它用远端版本，不能对着没发布的分支编</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>状态改为 Accepted</td><td>用户批准；AppKitPlus 发布含 <code>NSControlBar</code> 的版本后开始实现</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
