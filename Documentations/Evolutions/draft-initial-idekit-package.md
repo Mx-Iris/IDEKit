@@ -1,6 +1,6 @@
 # Draft - 初始化共享桌面 IDE 壳层包 IDEKit
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-22
 - **最后更新**: 2026-12-22
@@ -583,13 +583,13 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
 
 ## 落地步骤
 
-1. **搭建 `IDEKit` 仓库骨架与双 trait 包配置** —— 改动地图第 1、13 行及基础文档
+1. **搭建 `IDEKit` 仓库骨架与双 trait 包配置** —— 改动地图第 1、13 行及基础文档（已完成）
    - 依赖：无
    - 行为：
      - `IDEKitCore` 与 `IDEKit` 在 Swift 6 严格并发模式下可独立解析并编译（含本地 `UIFoundation` 路径覆盖）
      - `TestingSupport` 提供离屏测试窗口宿主与内存过滤存储替身
    - 验收：分别运行默认构型与 `--disable-default-traits` 的 `queued-build swift build --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码均为 0、0 警告
-   - 证据：（实现时填）
+   - 证据：默认与 `--disable-default-traits` 下 `USING_LOCAL_DEPENDENCIES=1 queued-build swift test` 退出码均为 0，3 个测试套件（3 个测试）在两构型下均 0 警告通过。
 
 2. **实现 `IDEKitCore` 多分栏编辑区布局与泛型状态机** —— 改动地图第 2–6 行及 `IDEKitCoreTests` 编辑区测试
    - 依赖：步骤 1
