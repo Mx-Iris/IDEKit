@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [`0001`](0001-initial-idekit-package.md)、[`draft-navigation-overlay`](draft-navigation-overlay.md)（同一批从 Xcode 移植的组件；示例 App 与 `MoveDirection` 由它建立，若本提案先落地则由本提案建立）
 - **实现分支 / PR**: `feature/exhibit-gallery`
-- **配套文档**: 待定 —— 落地时登记 `Guides/ExhibitGallery.md`
+- **配套文档**: [使用指南](../Guides/ExhibitGallery.md)、[回归契约第 8 节](../Internal/AppKitRegressionContracts.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -74,7 +74,7 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
   - 要重建某张的内容，调 `reloadContent(of:)`。
 - **内容**：卡片第一次变得可见且展开时才调闭包；折叠就拆掉。视口外最多保留 5 张已建好的内容，持有键盘焦点的那张永远不拆。
 - **高度**：内容控制器设自己的 `preferredContentSize`，画廊跟着变。没报之前用 `estimatedContentHeight`；拆掉后记住上次的高度，重建时不跳；标识消失后也记着，因为列表刷新常先清空再填回。上报的高度向上取整到整点。
-- **长内容**：整高放进卡片。需要自己决定排哪一段的内容（例如 SourceEditor），遵循一个可选协议即可在可见区变化时得到通知。
+- **长内容**：整高放进卡片。几千行的文本自己量高度，并遵循一个可选协议，在可见区变化时把看得见的行摆到准确位置；只靠系统文本视图估计，位置会差几百行。
 - **滚动位置稳定**：
   - 折叠或展开时，被点的标题栏留在原地；
   - 完全在视口上方的卡片高度变了，看到的内容不动；
@@ -149,7 +149,7 @@ IDEKit
 ```text
 content sets preferredContentSize
   └─ gallery.preferredContentSizeDidChange(for:)
-       ├─ same height already reported in this pass ──► ignored   (loop guard)
+       ├─ height already reported in this round ──► ignored   (loop guard)
        └─ heights[id] = new ─► documentView.needsLayout
 
 documentView.layout()                        passes until no new height, at most 20
@@ -357,6 +357,11 @@ package struct ExhibitGalleryLayout: Sendable {
     package static func scrollDistance(
         toShow target: Range<CGFloat>, in viewport: Range<CGFloat>, placement: ExhibitScrollPlacement
     ) -> CGFloat
+
+    /// Where the top of the viewport is on a card, in a form that outlasts a change of the card's height.
+    package struct CardAnchor: Hashable, Sendable
+    package func anchor(toCardAt index: Int, viewportTop: CGFloat) -> CardAnchor
+    package func viewportTop(keeping anchor: CardAnchor, ofCardAt index: Int) -> CGFloat
 
     /// The positions the top of a viewport of this height can scroll to.
     package func scrollableRange(viewportHeight: CGFloat) -> ClosedRange<CGFloat>
