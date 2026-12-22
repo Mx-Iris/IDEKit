@@ -16,4 +16,23 @@ struct TestingSupportTests {
         #expect(containerView.window === host.window)
         #expect(containerView.bounds.width == 480)
     }
+
+    @MainActor
+    @Test("InMemoryFilterFieldStateStore persists per group and notifies observers of matching group only")
+    func inMemoryFilterFieldStateStoreWorks() {
+        let store = InMemoryFilterFieldStateStore()
+        var notifiedCount = 0
+        let token = store.observeExternalStateChanges(forGroup: "symbols") {
+            notifiedCount += 1
+        }
+        defer { _ = token }
+
+        let payload = Data([1, 2, 3])
+        store.setFilterFieldState(payload, forGroup: "other")
+        #expect(notifiedCount == 0)
+
+        store.setFilterFieldState(payload, forGroup: "symbols")
+        #expect(notifiedCount == 1)
+        #expect(store.filterFieldState(forGroup: "symbols") == payload)
+    }
 }

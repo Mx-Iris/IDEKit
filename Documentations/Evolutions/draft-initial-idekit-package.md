@@ -648,7 +648,7 @@ C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验
    - 验收：默认构型（`AppleInternal` 开）与 `--disable-default-traits`（`AppleInternal` 关）分别执行 `queued-build swift test` → 两者退出码均为 0、0 警告，确认无私有 API 泄漏到公开构型
    - 证据：默认与 `--disable-default-traits` 构型全量 `swift test` 均退出码 0、0 警告，各通过 30 tests in 11 suites（1 + 14 + 15）。
 
-7. **实现 `IDEKit` 核心 `AppKitPlus` 脱 Rx 适配器** —— 改动地图第 21–24 行及对应测试
+7. **实现 `IDEKit` 核心 `AppKitPlus` 脱 Rx 适配器** —— 改动地图第 21–24 行及对应测试（已完成）
    - 依赖：步骤 2、3、5
    - 行为：
      - `EditorTabBarAdapter` 按 tab 身份复用 `NSTabBarItem`、`isHandlingClose` 拦截关闭后自动选中并在拒绝关闭时恢复快照
@@ -656,7 +656,7 @@ C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验
      - `NavigatorTextFilterFieldAdapter` 支持 `endsTokensAtCommas` 开关、经 `FilterFieldStateStoring` 持久化最近过滤、捕获 Clear Recents 并无环同步空字段
      - `NavigationPopoverAdapter` 支持多级 push 导航、语言无关过滤加粗高亮、`lastCloseEventTimestamp` 防双击重开与 366 pt 宽度上限
    - 验收：运行 `queued-build swift test --filter IDEKitTests.*Adapter` → 退出码 0，全部通过
-   - 证据：（实现时填）
+   - 证据：`swift test --filter "CoreAdaptersTests|TestingSupportTests"` 退出码 0，0 警告，4 项核心适配器测试 + 2 项测试支持测试全绿。
 
 8. **实现 `IDEKit` 查找适配器与展示/画布辅助组件** —— 改动地图第 25–28 行及对应测试
    - 依赖：步骤 3
