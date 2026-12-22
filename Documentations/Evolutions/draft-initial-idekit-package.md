@@ -626,14 +626,14 @@ C1. **检查点：`IDEKitCore` 零外部依赖与纯 Swift 独立性验收** —
    - 验收：运行 `queued-build swift test --filter IDEKitTests.Title` 与 `NavigationHistoryToolbarItem` 测试 → 退出码 0，全部通过
    - 证据：`swift test --filter IDEKitTests.TitleToolbarItemAndIndicatorTests` 退出码 0，0 警告，5 tests in 1 suite passed。
 
-5. **实现 `IDEKit` 活动胶囊与双样式工具栏选择器** —— 改动地图第 17 行及对应测试
+5. **实现 `IDEKit` 活动胶囊与双样式工具栏选择器** —— 改动地图第 17 行及对应测试（已完成）
    - 依赖：步骤 3
    - 行为：
      - `ToolbarPopoverPicker` 支持 `.activityView` 与 `.toolbar` 两种度量、可配置 `pickerAccessibilityLabel`、mouseDown 即刻发动作、超长标题尾端淡出
      - `ToolbarActivityView` 按比例预留选择器宽度、同活动期内不回弹、悬停展宽与离开延迟回缩，低版本背景按钮 hugging 为 `1`
      - `PopoverMenuItemCellView` 正确布局勾选标记、图标、标题与匹配区间加粗高亮
    - 验收：运行 `queued-build swift test --filter IDEKitTests.ToolbarActivity` 与 `ToolbarPopoverPicker` 测试 → 退出码 0，全部通过
-   - 证据：（实现时填）
+   - 证据：`swift test --filter IDEKitTests.ToolbarActivityAndPickerTests` 退出码 0，0 警告，4 tests in 1 suite passed。
 
 6. **实现 `IDEKit` 分栏与导航器容器** —— 改动地图第 18–20 行及对应测试
    - 依赖：步骤 1
