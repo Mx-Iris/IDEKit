@@ -10,6 +10,11 @@ enum DemoCatalog {
                 initialState: stateName.flatMap(NavigationOverlayDemoViewController.InitialState.init(rawValue:))
             )
         },
+        Demo(identifier: "exhibitGallery", title: "Exhibit Gallery") { stateName in
+            ExhibitGalleryDemoViewController(
+                initialState: stateName.flatMap(ExhibitGalleryDemoViewController.InitialState.init(rawValue:))
+            )
+        },
     ]
 
     /// The index of the demo `identifier` names, or the first one when it names none.

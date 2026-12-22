@@ -57,7 +57,10 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
 - 子视图控制器的 `preferredContentSize` 变化时，父控制器会收到 `preferredContentSizeDidChange(for:)`（`NSViewController.h:220`，macOS 10.10 起）。内容上报高度可以直接用它，不必另造协议。
 - 实现时查明：这个通知要到下一轮 run loop 才发，而且会沿所有上级控制器往上发。所以布局期间不等它，每趟排完内容直接读 `preferredContentSize`；布局之外的高度变化晚一轮 run loop 生效。
 - 实现时查明：视图在自己的 `layout()` 里设 `needsLayout = true` 会被系统忽略，要留到下一轮 run loop 再设。
-- 推测：以 `visibleRect` 决定排版范围的系统视图（TextKit 2 的 `NSTextView`、`NSTableView`），去掉自带的滚动视图、整高放进卡片，就只排可见部分。落地步骤 4 用五千行文本验证；不成立时改走下面的可见区回调，方案不变。
+- 实测（五千行，TextKit 2 的 `NSTextView` 去掉滚动视图、整高放进卡片）：
+  - **只排可见部分，成立**：跳着滚时每次排 24–43 行；连续滚动会累积，最多见到 1846 行。
+  - **高度和行的位置可信，不成立**：两者都靠已排过的行估计。总高 75000 估成 81526；就算给了准确总高，直接滚到底看到的是第 4562–4600 行，最后 400 行到不了；连续滚到接近末尾时会往回跳近 500 行。
+  - **所以长文本走可见区回调**：高度由内容自己量，收到可见区后把首个可见行摆到准确位置。改后来回滚完误差为 0，末行能到。等宽字体只需真排会折行的行，五千行量一遍约 3 ms，其中七百多行折行时约 28 ms。
 
 ## 提议方案
 
@@ -105,6 +108,7 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
 | `Tests/IDEKitCoreTests/ExhibitGalleryLayoutTests.swift`、`ExhibitGalleryStateTests.swift` | 新增 | 布局、滚动、展开、选中的规则 | 核心规则 | 1 |
 | `Tests/IDEKitTests/ExhibitGalleryTests.swift` | 新增 | 差量、内容生命周期、高度上报、浮动标题、键盘 | 视图行为 | 2–6 |
 | `Examples/IDEKitExample/IDEKitExample/Demos/ExhibitGalleryDemoViewController.swift` | 新增 | 一页文本卡片，含一张五千行的 | 演示与验收 | 4、6 |
+| 同上 · `SnippetViewController.swift` | 新增 | 只读代码的内容控制器：自己量高度，按可见区摆正文本 | 长文本内容的范例，指南引用它 | 4 |
 | `Documentations/Guides/ExhibitGallery.md` | 新增 | 使用指南，含「内容怎么报高度」「内容怎么只排可见部分」 | 宿主怎么接 | 6 |
 | `Documentations/Internal/AppKitRegressionContracts.md` | 修改 | 加「画廊布局」一节：两趟布局与循环保护、滚动锚定 | 看着能简化、其实不能 | 6 |
 | `Documentations/README.md`、`Documentations/Evolutions/README.md` | 修改 | 登记指南与提案 | 索引 | 6 |
@@ -405,11 +409,11 @@ release note 写一句：新增代码片段画廊 `ExhibitGalleryViewController`
    - 行为：不可见的卡片不建内容；滚远后最多保留 5 张；持有焦点的卡片不拆；标识不变时内容控制器是同一个实例、标题栏跟着更新；移除的卡片同时移出子控制器；重新展开时先用上次的高度；内容报高度后卡片在同一次布局里到位；来回报两个高度时布局会停下
    - 验收：同上过滤条件，两种 trait 配置各跑一次 → 退出码 0、零警告
    - 证据：`queued-build swift test --filter ExhibitGallery` → 退出码 0，视图与核心两组共 101 个通过；全套两种 trait 配置各 264 个通过，零警告
-4. **长内容** —— `ExhibitVisibleRectObserving`、演示页
+4. **[完成] 长内容** —— `ExhibitVisibleRectObserving`、演示页
    - 依赖：步骤 3，浮层提案的步骤 4（示例 App 骨架）
    - 行为：可见区变化时只通知遵循协议的内容；滚出视口时收到空矩形；可见区没变时不通知；五千行的 `NSTextView` 卡片只排可见部分
    - 验收：示例 App 带 `-IDEKitExampleDemo exhibitGallery -IDEKitExampleState longContent` 启动，读它打印的已排版行数 → 远小于 5000；截图 → 内容完整显示
-   - 证据：（实现时填）
+   - 证据：示例 App 打印 `exhibitGallery longContent: 101 of 5000 lines laid out`；全套两种 trait 配置各 275 个通过，零警告。截图：长卡片停在第 2486–2517 行，折行正常、没有空白；默认页的折叠卡片两端是完整圆角
 5. **浮动标题与滚动** —— `ExhibitGalleryViewController.swift`
    - 依赖：步骤 3
    - 行为：浮动时卡片自己的标题隐藏；浮动标题的折叠按钮能用，折叠后卡片顶对到视口顶；点折叠按钮时标题栏留在原地；上方卡片变高时看到的内容不动；`scrollToExhibit` 的目标在高度更新后仍满足；用户滚动后目标作废
@@ -452,3 +456,5 @@ C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
 | 2026-12-22 | 消失的卡片保留显式展开状态 | 引用列表刷新时常先清空再填回，丢了就要重新折叠一遍 |
 | 2026-12-22 | 无障碍的组放在卡片上，不放在底板上；按钮的标签设在它的 cell 上 | 底板没有子元素，放在那里组是空的；系统读到的按钮元素是 cell |
 | 2026-12-22 | 循环保护跨越连续几次布局，并限定每轮最多接受 8 个高度 | 只在单次布局里去重，来回报两个高度的内容会让布局一轮接一轮，停不下来 |
+| 2026-12-22 | 工具栏底下透出来的部分算可见 | 工具栏是半透明的，不排那里的内容会露出空白 |
+| 2026-12-22 | 长文本走可见区回调，不靠 `NSTextView` 自己估计 | 实测估计的高度与位置会差几百行，末尾到不了 |

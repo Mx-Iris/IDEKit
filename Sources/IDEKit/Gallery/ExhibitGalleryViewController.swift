@@ -34,6 +34,9 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         /// The heights the card took since something other than the page's own layout last changed.
         var heightsTaken: Set<CGFloat> = []
 
+        /// What it was last told is on screen; `nil` before it was told anything.
+        var visibleRect: NSRect?
+
         init(viewController: NSViewController) {
             self.viewController = viewController
         }
@@ -339,10 +342,14 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     /// Text only knows its height once it has its width, so when the content reports new heights the
     /// page is laid out a second time at once. What changes after that waits for the next layout,
     /// which still counts as the same one for `takeReportedHeight(of:)`: this is what ends the
-    /// layouts that content keeps causing.
+    /// layouts that content keeps causing. Content that hears which part of it is on screen may answer
+    /// with a height as well, so that belongs to the pass.
     private func layoutPage() {
         // A pane that is collapsed has no size. Heights for no width would only have to be undone.
-        guard !scrollView.contentView.bounds.isEmpty else { return }
+        guard !scrollView.contentView.bounds.isEmpty else {
+            reportVisibleRects()
+            return
+        }
 
         if !isContinuingLayout {
             for card in cardByIdentifier.values {
@@ -351,10 +358,14 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         }
         isContinuingLayout = false
 
-        for _ in 0 ..< 2 {
+        for isLastPass in [false, true] {
             let layout = updateDocumentSize()
             showCards(with: layout)
             layOutContent()
+            // Where the cards are is out of date when another pass follows.
+            if pageLayout != nil || isLastPass {
+                reportVisibleRects()
+            }
             if pageLayout != nil { break }
         }
 
@@ -427,6 +438,39 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         for card in cards {
             takeReportedHeight(of: card)
         }
+    }
+
+    /// Tells the content that asks for it which part of it is on screen, if that is another one than
+    /// before. Content that is about to be dropped for being far away hears that none is.
+    private func reportVisibleRects() {
+        for card in cardByIdentifier.values {
+            // Content that heard before this one may have changed the exhibits.
+            guard let content = card.content,
+                  let observer = content.viewController as? any ExhibitVisibleRectObserving
+            else { continue }
+            let visibleRect = visibleRect(ofContentIn: card.view)
+            guard visibleRect != content.visibleRect else { continue }
+            content.visibleRect = visibleRect
+            observer.exhibitVisibleRectDidChange(visibleRect)
+
+            // Taken now, a new height still belongs to this layout. AppKit tells of it only later, when
+            // it would count as a change from outside, and content that answers with another height
+            // every time would never come to rest.
+            card.view.layoutSubtreeIfNeeded()
+            takeReportedHeight(of: card)
+        }
+    }
+
+    /// In the coordinates of the content's view. A toolbar over the page lets the page show through, so
+    /// what lies under it counts; what the round corners cut off does, too.
+    private func visibleRect(ofContentIn cardView: ExhibitCardView) -> NSRect {
+        guard let contentView = cardView.contentView, let containerView = cardView.contentContainerView else {
+            return .zero
+        }
+        let pageRect = documentView.convert(scrollView.contentView.bounds, from: scrollView.contentView)
+        let shownRect = containerView.convert(pageRect, from: documentView).intersection(containerView.bounds)
+        let visibleRect = contentView.convert(shownRect, from: containerView).intersection(contentView.bounds)
+        return visibleRect.isEmpty ? .zero : visibleRect
     }
 
     // MARK: - Cards off screen

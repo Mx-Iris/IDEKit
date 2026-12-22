@@ -33,11 +33,13 @@ final class DemoSidebarViewController: NSViewController {
         tableView.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("title")))
         tableView.headerView = nil
         tableView.style = .sourceList
-        tableView.allowsEmptySelection = false
         tableView.dataSource = self
         tableView.delegate = self
         tableView.reloadData()
         tableView.selectRowIndexes(IndexSet(integer: initialIndex), byExtendingSelection: false)
+        // Set before the rows load, it makes the table select the first one on its own, which would open
+        // that page and use up the state meant for the one asked for.
+        tableView.allowsEmptySelection = false
     }
 }
 

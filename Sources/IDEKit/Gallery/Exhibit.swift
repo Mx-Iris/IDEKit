@@ -49,9 +49,15 @@ public struct Exhibit<Identifier: Hashable>: Identifiable {
     }
 }
 
-/// Adopted by content that lays out only what is on screen and cannot tell from `visibleRect` itself.
+/// Content of an exhibit that lays out only what is on screen, but cannot go by its view's
+/// `visibleRect`.
 @MainActor
 public protocol ExhibitVisibleRectObserving: NSViewController {
-    /// The part of the content on screen changed, in the content view's coordinates. Empty when none is.
+    /// The part of the content on screen changed. It is in the coordinates of the content's view, and
+    /// empty while the content is scrolled out of sight.
+    ///
+    /// What shows through a toolbar over the page is on screen as well. The gallery calls this while
+    /// it lays out the page, for the first time in the layout after it made the content. The content
+    /// may set its `preferredContentSize` here.
     func exhibitVisibleRectDidChange(_ visibleRect: NSRect)
 }

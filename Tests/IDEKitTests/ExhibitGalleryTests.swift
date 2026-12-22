@@ -646,6 +646,69 @@ private final class SizeDependentContentViewController: ContentViewController {
     }
 }
 
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// Content that records which part of it the gallery says is on screen, and may answer with a height.
+private final class VisibleRectObservingContentViewController: ContentViewController, ExhibitVisibleRectObserving {
+    var visibleRects: [NSRect] = []
+    private let isFlipped: Bool
+    private let heightForVisibleRect: ((NSRect) -> CGFloat)?
+
+    init(height: CGFloat = 0, isFlipped: Bool = true, heightForVisibleRect: ((NSRect) -> CGFloat)? = nil) {
+        self.isFlipped = isFlipped
+        self.heightForVisibleRect = heightForVisibleRect
+        super.init(height: height)
+    }
+
+    override func loadView() {
+        view = isFlipped ? FlippedView() : NSView()
+    }
+
+    func exhibitVisibleRectDidChange(_ visibleRect: NSRect) {
+        visibleRects.append(visibleRect)
+        // Ends a loop, so that it shows as a failure instead of a hang.
+        guard let heightForVisibleRect, visibleRects.count < 200 else { return }
+        preferredContentSize.height = heightForVisibleRect(visibleRect)
+    }
+}
+
+/// Content that is a text view, as high as the card makes it and without a scroll view of its own.
+private final class TextContentViewController: NSViewController {
+    let textView = NSTextView(usingTextLayoutManager: true)
+
+    init(text: String) {
+        super.init(nibName: nil, bundle: nil)
+        textView.isVerticallyResizable = false
+        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.string = text
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func loadView() {
+        view = textView
+    }
+
+    /// How many lines there are, and how many of them are laid out. Asking lays out none.
+    func lineCounts() throws -> (total: Int, laidOut: Int) {
+        let textLayoutManager = try #require(textView.textLayoutManager)
+        var counts = (total: 0, laidOut: 0)
+        textLayoutManager.enumerateTextLayoutFragments(from: nil, options: []) { textLayoutFragment in
+            counts.total += 1
+            if textLayoutFragment.state == .layoutAvailable {
+                counts.laidOut += 1
+            }
+            return true
+        }
+        return counts
+    }
+}
+
 private final class FocusableView: NSView {
     override var acceptsFirstResponder: Bool { true }
 }
@@ -1190,6 +1253,180 @@ extension ExhibitGalleryTests {
             settle(turnCount: 50)
             #expect(content.layoutCount < 50)
             #expect(try cardView(0).frame.height < 200)
+        }
+
+        // MARK: Visible part
+
+        @Test("Content that asks for it hears which part of it is on screen, from the first layout on")
+        func visibleRect() {
+            let content = VisibleRectObservingContentViewController(height: 1000)
+            gallery.exhibits = [exhibit(0) { content }, exhibit(1)]
+            showGallery()
+            // Below the page's inset and the header, 10 + 36; as wide as the page but for 10 + 9 on a side.
+            #expect(content.visibleRects.last == NSRect(x: 0, y: 0, width: clipView.bounds.width - 38, height: 454))
+
+            content.visibleRects = []
+            scroll(to: 100)
+            #expect(content.visibleRects.map(\.minY) == [54])
+            #expect(content.visibleRects.map(\.maxY) == [554])
+
+            // The last 146 points of it.
+            scroll(to: 900)
+            #expect(content.visibleRects.map(\.minY) == [54, 854])
+            #expect(content.visibleRects.map(\.maxY) == [554, 1000])
+        }
+
+        @Test("The visible part is in the coordinates of the content's view, also when they run upward")
+        func visibleRectOfUnflippedContent() {
+            let content = VisibleRectObservingContentViewController(height: 1000, isFlipped: false)
+            gallery.exhibits = [exhibit(0) { content }]
+            showGallery()
+            #expect(content.visibleRects.last?.minY == 546)
+            #expect(content.visibleRects.last?.maxY == 1000)
+        }
+
+        @Test("Content that covers more than its room hears only of what the card shows")
+        func visibleRectOfOversizedContent() {
+            let content = VisibleRectObservingContentViewController(height: 100)
+            gallery.exhibits = [exhibit(0) { content }]
+            showGallery()
+
+            // 50 points stick out above the room for the content, and 150 below.
+            content.view.frame.size.height = 300
+            content.view.frame.origin.y = -50
+            documentView.needsLayout = true
+            windowHost.layout()
+            #expect(content.visibleRects.last?.minY == 50)
+            #expect(content.visibleRects.last?.maxY == 150)
+        }
+
+        @Test("What shows through a toolbar counts as visible")
+        func visibleRectUnderToolbar() throws {
+            windowHost.window.styleMask.insert(.fullSizeContentView)
+            windowHost.window.toolbar = NSToolbar(identifier: "ExhibitGalleryTests")
+            let content = VisibleRectObservingContentViewController(height: 2000)
+            gallery.exhibits = [exhibit(0) { content }]
+            showGallery()
+            windowHost.layout()
+            try #require(gallery.scrollView.contentInsets.top > 0)
+
+            scroll(to: 200)
+            #expect(content.visibleRects.last?.minY == 154)
+            #expect(content.visibleRects.last?.height == clipView.bounds.height)
+        }
+
+        @Test("Nothing is reported while the visible part stays the same")
+        func unchangedVisibleRect() {
+            let content = VisibleRectObservingContentViewController(height: 100)
+            gallery.exhibits = [exhibit(0) { content }] + exhibits(1 ..< 4)
+            showGallery()
+            #expect(content.visibleRects.last?.height == 100)
+
+            content.visibleRects = []
+            documentView.needsLayout = true
+            windowHost.layout()
+            // The card moves, and all of its content still shows.
+            scroll(to: 20)
+            gallery.setExpanded(false, for: 3)
+            windowHost.layout()
+            #expect(content.visibleRects.isEmpty)
+        }
+
+        @Test("Content that scrolls out hears of an empty part once, also when it is dropped at once", arguments: [500, 3000] as [CGFloat])
+        func visibleRectOffScreen(y: CGFloat) {
+            // Card 0 stays near the viewport at 500, and is not among the 5 nearest at 3000.
+            let content = VisibleRectObservingContentViewController(height: 100)
+            gallery.exhibits = [exhibit(0) { content }] + exhibits(1 ..< 20)
+            showGallery()
+            for index in 0 ..< 5 {
+                scroll(to: CGFloat(index) * 10)
+            }
+
+            content.visibleRects = []
+            scroll(to: y)
+            scroll(to: y + 20)
+            #expect(content.visibleRects == [.zero])
+        }
+
+        @Test("A gallery squeezed to nothing shows no part of its content")
+        func visibleRectInCollapsedPane() {
+            let content = VisibleRectObservingContentViewController(height: 100)
+            gallery.exhibits = [exhibit(0) { content }]
+            showGallery()
+            gallery.view.autoresizingMask = []
+            content.visibleRects = []
+
+            gallery.view.setFrameSize(NSSize(width: 0, height: 500))
+            windowHost.layout()
+            #expect(content.visibleRects == [.zero])
+            gallery.view.setFrameSize(NSSize(width: 420, height: 500))
+            windowHost.layout()
+            #expect(content.visibleRects.last?.height == 100)
+        }
+
+        @Test("A height the content reports when it hears of its visible part counts in the same layout")
+        func heightFromVisibleRect() throws {
+            gallery.exhibits = [
+                exhibit(0) { VisibleRectObservingContentViewController { _ in 100 } },
+                exhibit(1),
+            ]
+            windowHost.window.contentViewController = gallery
+            windowHost.window.setContentSize(NSSize(width: 420, height: 500))
+            gallery.view.layoutSubtreeIfNeeded()
+            #expect(try cardView(0).frame.height == 145)
+            #expect(try cardView(1).frame.minY == 169)
+        }
+
+        @Test(
+            "Content that answers every visible part with another height does not go on forever",
+            arguments: [{ $0.height == 100 ? 150 : 100 }, { $0.height + 1 }] as [@Sendable (NSRect) -> CGFloat]
+        )
+        func endlessHeightsFromVisibleRect(heightForVisibleRect: @escaping @Sendable (NSRect) -> CGFloat) {
+            let content = VisibleRectObservingContentViewController(height: 100, heightForVisibleRect: heightForVisibleRect)
+            gallery.exhibits = [exhibit(0) { content }, exhibit(1)]
+            showGallery()
+            settle(turnCount: 50)
+            #expect(content.visibleRects.count < 30)
+
+            let count = content.visibleRects.count
+            settle()
+            #expect(content.visibleRects.count == count)
+        }
+
+        @Test("Exhibits may change while content hears of its visible part")
+        func changingExhibitsFromVisibleRect() {
+            var contents: [VisibleRectObservingContentViewController] = []
+            gallery.exhibits = (0 ..< 3).map { identifier in
+                exhibit(identifier) { [gallery] in
+                    let content = VisibleRectObservingContentViewController { _ in
+                        gallery.exhibits = []
+                        return 50
+                    }
+                    contents.append(content)
+                    return content
+                }
+            }
+            showGallery()
+            settle()
+            #expect(cardViews.isEmpty)
+            #expect(gallery.children.isEmpty)
+            #expect(contents.map(\.visibleRects.count).reduce(0, +) == 1)
+        }
+
+        @Test("Of 5000 lines in a text view as high as all of them, only those on screen are laid out")
+        func longText() throws {
+            let text = (1 ... 5000).map { "let value\($0) = \($0)" }.joined(separator: "\n")
+            gallery.exhibits = [exhibit(0, estimatedContentHeight: 75000) { TextContentViewController(text: text) }]
+            showGallery()
+            let content = try #require(gallery.contentViewController(for: 0) as? TextContentViewController)
+            #expect(content.textView.frame.height == 75000)
+
+            for y in [0, 37500, 60000] as [CGFloat] {
+                scroll(to: y)
+                let lineCounts = try content.lineCounts()
+                #expect(lineCounts.total == 5000)
+                #expect((20 ..< 200).contains(lineCounts.laidOut))
+            }
         }
 
         // MARK: Expansion
