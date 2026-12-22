@@ -268,14 +268,18 @@ extension EditorArea {
 ### `IDEKit`
 
 ```swift
+/// What a `NavigationOverlayTarget` covers of its area. The edges are those of window coordinates,
+/// where y grows upward.
+public enum NavigationOverlayTargetShape: Hashable, Sendable {
+    /// The whole area, filled.
+    case region
+    /// A bar along one edge of the area, for inserting something there.
+    case edge(NSRectEdge)
+}
+
 /// One place a `NavigationOverlay` offers.
 public struct NavigationOverlayTarget<Identifier: Hashable>: Identifiable {
-    public enum Shape: Hashable, Sendable {
-        /// The whole area, filled.
-        case region
-        /// A bar along one edge of the area, for inserting something there.
-        case edge(NSRectEdge)
-    }
+    public typealias Shape = NavigationOverlayTargetShape
 
     public typealias ID = Identifier
 
@@ -352,18 +356,20 @@ enum NavigationOverlayGeometry {
     static let edgeHitOutset: CGFloat = 50
     static let regionHitInset: CGFloat = 2
 
+    /// The smallest rectangle around the visible, safe parts of the views that are in `window`.
+    @MainActor static func area(of views: [NSView], in window: NSWindow) -> NSRect
     /// `area` for a region; a 4-point bar centered on the edge, 2 points longer at each end, otherwise.
-    static func highlightFrame(area: NSRect, shape: Shape) -> NSRect
-    static func hitFrame(area: NSRect, shape: Shape) -> NSRect
+    static func highlightFrame(area: NSRect, shape: NavigationOverlayTargetShape) -> NSRect
+    static func hitFrame(area: NSRect, shape: NavigationOverlayTargetShape) -> NSRect
     /// Edges before regions, so an edge wins where its band overlaps a region.
-    static func hitTestOrder(_ targets: [Shape]) -> [Int]
+    static func hitTestOrder(_ shapes: [NavigationOverlayTargetShape]) -> [Int]
     /// Among the targets whose far side lies further in `direction`, the one whose facing edge's
     /// midpoint is closest to the midpoint of the current target's edge.
     static func nearest(_ direction: MoveDirection, from current: NSRect, among candidates: [NSRect]) -> Int?
 }
 ```
 
-一个目标的区域，是它每个视图的 `safeAreaRect ∩ visibleRect` 换到窗口坐标后的并集。每次高亮变化、父窗口尺寸变化时重算，不缓存。
+一个目标的区域，是它每个视图的 `safeAreaRect ∩ visibleRect` 换到窗口坐标后的并集。每次高亮变化、父窗口尺寸变化时重算，不缓存。插入条的中心比区域边缘再往外 1.5 pt，正好落在 `EditorSplitView` 3 pt 分割线的中线上（Xcode 用的是 1 pt）。
 
 **会话的取消路径**，每一条都走同一个 `finish(with:)`，它只在第一次调用时恢复 continuation：
 
@@ -409,11 +415,11 @@ enum NavigationOverlayGeometry {
    - 行为：打开到已有分栏时记入它的当前标签并取得焦点；打开到新分栏时插入位置与目标的边一致，新分栏的历史里只有这一条；只有一个分栏、选下边时根方向变成上下；选整组的边时插在整组之后；分栏已不存在时返回 `nil` 且状态不变；`addPane(placed:)` 的行为不变
    - 验收：`queued-build swift test --filter IDEKitCoreTests` → 退出码 0，原有编辑区用例全部保留且通过（只有单元测试）
    - 证据：`queued-build swift test --filter IDEKitCoreTests` → 退出码 0，`Test run with 44 tests in 8 suites passed`（原有 36 个全部保留），零警告
-3. **目标与几何** —— `NavigationOverlayTarget.swift`、`NavigationOverlayGeometry.swift`
+3. **[完成] 目标与几何** —— `NavigationOverlayTarget.swift`、`NavigationOverlayGeometry.swift`
    - 依赖：步骤 1
    - 行为：分栏的命中区向内缩 2 pt；右边与下边的插入条贴着边、粗 4 pt；插入条命中区两侧各 50 pt；重叠带里边优先于分栏；几何规则取同方向最近的目标；几何规则在没有更远目标时返回 `nil`
    - 验收：`queued-build swift test --filter NavigationOverlayTests` → 退出码 0（只有单元测试）
-   - 证据：（实现时填）
+   - 证据：`queued-build swift test --filter NavigationOverlayTests` → 退出码 0，`Test run with 20 tests in 1 suite passed`；关掉默认 trait 再跑一次同样通过，零警告
 4. **示例 App 骨架** —— `Examples/IDEKitExample/`、`AGENTS.md`、`README.md`
    - 依赖：无
    - 行为：打开后左侧是演示列表、右侧是所选演示页；启动参数能直接进某一页；浮层演示页显示左一右二三个分栏；包的两种 trait 配置构建不受影响
@@ -463,3 +469,4 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 | 2026-12-22 | 状态改为 Accepted | 用户批准，开始实现 |
 | 2026-12-22 | 可选工序：每步交给 subagent 实现 | 用户选择；主会话负责核对、重跑测试与提交 |
 | 2026-12-22 | 整组的边接受组内任一分栏作写法，返回值统一用最后一个分栏 | 宿主自己构造目标时不必知道代表是谁 |
+| 2026-12-22 | 形状枚举提到顶层，叫 `NavigationOverlayTargetShape`，原名留作 typealias | 嵌在泛型结构体里会随标识类型各不相同，非泛型的几何与会话收不了 |
