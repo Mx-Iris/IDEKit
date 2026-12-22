@@ -44,7 +44,9 @@
   - `leadingItemGroups`、`trailingItemGroups` 是二维数组，外层是组，组间自动画分隔线；
   - `NSControlBarItem(view:)` 有宽度方式、最小与最大宽度、两侧边距和 `isHidden`；
   - 改分组或 item 的属性只标脏，下一趟布局一起生效；新旧分组里都有的 item，视图留在原处；
-  - 固有高度 36 或 27，与 Xcode 一致；贴着窗口底角时两侧自动多缩；不画背景与边线。
+  - 固有高度 36 或 27，与 Xcode 一致；不画背景与边线；
+  - 贴着窗口底角时，macOS 26 起两侧自动各缩 16，与 `contentInsets` 取大者，目前没有开关。Xcode 在同一位置缩 8；
+  - 一个视图只能建一个 `NSControlBarItem`。
 - **UIFoundation 的 `ScrollPocketView(edge: .bottom)`**（`AppleInternal` trait，macOS 26 起）：不属于任何滚动视图的一块滚动边缘效果，能同时盖住并排的几个滚动视图。它的 `captureView` 要放在被盖内容的后面、同一位置。Xcode 的底栏用的就是这种做法。
 - **`NSView.additionalSafeAreaInsets`**（macOS 11 起）：设在分栏容器上，底边挨着它的各个滚动视图会自动把内容多缩一截。
 
@@ -235,7 +237,7 @@ container.bottomBar.editorContent = paneController(for: editorArea.focusedPaneId
 - **不另设标脏**：两份内容一变就把合并好的数组交给 `NSControlBar`，它自己攒到下一趟布局。
 - **内容指回栏**：弱引用。把一份内容交给另一条栏时，先让原来那条的 `editorContent` 变成 `nil`，否则同一个 item 会同时在两条栏里，`NSControlBar` 会断言。
 - **高度**：`NSControlBar` 的固有高度加 1 pt 边线，不自己写死 36 与 27。
-- **边距**：`controlBar.contentInsets` 上下 2、左右 8。`controlBar` 左右钉在安全区上，避开侧边栏；窗口圆角由它自己让。
+- **边距**：`controlBar.contentInsets` 上下 2、左右 8。`controlBar` 左右钉在安全区上，避开侧边栏；窗口圆角由它自己让：贴着底角时两侧是 16，不是 8。
 
 ### 文字条目
 
