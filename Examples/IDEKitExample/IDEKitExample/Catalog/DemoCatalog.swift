@@ -5,8 +5,10 @@ import AppKit
 @MainActor
 enum DemoCatalog {
     static let all: [Demo] = [
-        Demo(identifier: "navigationOverlay", title: "Navigation Overlay") { _ in
-            NavigationOverlayDemoViewController()
+        Demo(identifier: "navigationOverlay", title: "Navigation Overlay") { stateName in
+            NavigationOverlayDemoViewController(
+                initialState: stateName.flatMap(NavigationOverlayDemoViewController.InitialState.init(rawValue:))
+            )
         },
     ]
 

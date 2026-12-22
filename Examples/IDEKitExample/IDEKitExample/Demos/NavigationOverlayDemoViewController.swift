@@ -4,6 +4,16 @@ import IDEKit
 /// An editor area of three panes, one on the left and two stacked on the right, for choosing the pane
 /// an entry opens in.
 final class NavigationOverlayDemoViewController: NSViewController {
+    /// What `-IDEKitExampleState` can ask for: the overlay, up from the start, with the left pane
+    /// highlighted or the place for a new one on its right.
+    enum InitialState: String {
+        case region
+        case edge
+    }
+
+    /// Used up when the page first appears.
+    private var pendingInitialState: InitialState?
+
     /// Every change to the area is shown at once, whatever made it.
     private var editorArea = NavigationOverlayDemoViewController.makeInitialEditorArea() {
         didSet {
@@ -15,6 +25,18 @@ final class NavigationOverlayDemoViewController: NSViewController {
     /// is inserted before it.
     private var paneNumbers: [EditorPaneIdentifier: Int] = [:]
 
+    private var paneViews: [EditorPaneIdentifier: NSView] = [:]
+
+    init(initialState: InitialState?) {
+        pendingInitialState = initialState
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     override func loadView() {
         view = NSView()
     }
@@ -22,6 +44,14 @@ final class NavigationOverlayDemoViewController: NSViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         rebuildPanes()
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        if let initialState = pendingInitialState {
+            pendingInitialState = nil
+            selectTarget(startingWith: initialState)
+        }
     }
 
     private static func makeInitialEditorArea() -> EditorArea<SymbolEntry> {
@@ -33,6 +63,39 @@ final class NavigationOverlayDemoViewController: NSViewController {
         return editorArea
     }
 
+    // MARK: - Choosing a pane
+
+    /// Offers the focused pane and a new one on its right, and opens an entry at the one picked.
+    private func selectTarget(startingWith initialState: InitialState) {
+        let paneIdentifier = editorArea.focusedPaneIdentifier
+        guard let window = view.window, let paneView = paneViews[paneIdentifier] else { return }
+
+        let newPaneTarget = EditorPaneTarget.newPane(.onRight, relativeTo: paneIdentifier)
+        let overlay = NavigationOverlay(
+            targets: [
+                NavigationOverlayTarget(
+                    id: EditorPaneTarget.pane(paneIdentifier),
+                    views: [paneView],
+                    label: "Open in Editor",
+                    accessibilityLabel: "Focused Pane"
+                ),
+                NavigationOverlayTarget(
+                    id: newPaneTarget,
+                    views: [paneView],
+                    shape: .edge(.maxX),
+                    label: "Open in New Editor",
+                    accessibilityLabel: "New Pane to the Right of Focused Pane"
+                ),
+            ],
+            initialTargetIdentifier: initialState == .region ? .pane(paneIdentifier) : newPaneTarget,
+            accessibilityTitle: "Choose where to open NSResponder"
+        )
+        Task {
+            guard let target = await overlay.selectTarget(in: window) else { return }
+            editorArea.open(SymbolEntry(name: "NSResponder"), at: target)
+        }
+    }
+
     // MARK: - Showing the editor area
 
     /// Replaces everything on screen with what `editorArea` holds now. A real editor would keep the
@@ -41,6 +104,7 @@ final class NavigationOverlayDemoViewController: NSViewController {
         for subview in view.subviews {
             subview.removeFromSuperview()
         }
+        paneViews.removeAll()
 
         let layout = editorArea.layout
         let rootSplitView = makeSplitView(orientation: layout.orientation)
@@ -85,11 +149,13 @@ final class NavigationOverlayDemoViewController: NSViewController {
         let paneNumber = paneNumbers[paneIdentifier] ?? paneNumbers.count + 1
         paneNumbers[paneIdentifier] = paneNumber
 
-        return EditorPaneDemoView(
+        let paneView = EditorPaneDemoView(
             name: "Pane \(paneNumber)",
             entryTitle: editorArea[paneIdentifier]?.activeTab.currentEntry?.name ?? "No Entry",
             isFocused: paneIdentifier == editorArea.focusedPaneIdentifier
         )
+        paneViews[paneIdentifier] = paneView
+        return paneView
     }
 }
 

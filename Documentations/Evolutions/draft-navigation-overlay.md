@@ -191,9 +191,9 @@ host: click on an entry
     contentViewController …                 untouched, keeps its first responder
 +   NavigationOverlayWindow : NSWindow      childWindows, ordered above
 +     NavigationOverlayHighlightView : LayerBackedView   contentView, not flipped
-+       contrastLayer : CALayer             edges only, 1 pt outside
++       contrastLayers : [CALayer]          edges only: bar and dots, 1 pt larger, behind them
 +       highlightLayer : CALayer            fill / border from the current target
-+       endDotLayers : [CAShapeLayer]       edges only
++       endDotLayers : [CALayer]            edges only
 +       labelLayer : CALayer → CATextLayer  text: NavigationOverlayTarget.label
 +     accessibilityElement : NSAccessibilityElement   role .button, press = confirm
 ```
@@ -425,11 +425,11 @@ enum NavigationOverlayGeometry {
    - 行为：打开后左侧是演示列表、右侧是所选演示页；启动参数能直接进某一页；浮层演示页显示左一右二三个分栏；包的两种 trait 配置构建不受影响
    - 验收：`swift-xcode-build build --project Examples/IDEKitExample/IDEKitExample.xcodeproj --scheme IDEKitExample` → 成功；带 `-IDEKitExampleDemo navigationOverlay` 启动后截图 → 看到三个分栏
    - 证据：示例工程构建 → 退出码 0，`** BUILD SUCCEEDED **`，零警告；两种 trait 配置的测试各 98 个全部通过。截图：左侧列表选中 Navigation Overlay，右侧 Pane 1 占左半边、Pane 2 与 Pane 3 上下均分
-5. **窗口与高亮** —— `NavigationOverlayWindow.swift`、`NavigationOverlayHighlightView.swift`、`NavigationOverlaySession.swift`
+5. **[完成] 窗口与高亮** —— `NavigationOverlayWindow.swift`、`NavigationOverlayHighlightView.swift`、`NavigationOverlaySession.swift`
    - 依赖：步骤 3、4
    - 行为：浮层盖住父窗口并随它缩放；浮层能成为 key 而父窗口仍是 main；插入条两端有圆点和对比描边，分栏高亮没有；提示文字为空时不显示胶囊；提示胶囊超出浮层时推回来；减弱动态效果时没有移动动画；VoiceOver 标题随高亮更新
    - 验收：示例 App 带 `-IDEKitExampleState region` 与 `edge` 各启动一次并截图，浅色、深色各一遍 → 高亮、插入条、圆点、胶囊与「界面原型图」一致，插入条的描边在深色下为黑、浅色下为白
-   - 证据：（实现时填）
+   - 证据：`queued-build swift test` 两种 trait 配置都退出码 0，各 119 个测试通过，零警告。截图四张：分栏高亮为淡强调色加 2 pt 边框与 "Open in Editor"；插入条压在分割线中线上、两端有圆点、写着 "Open in New Editor"，描边深色下为黑、浅色下为白；分栏高亮没有描边
 6. **选择的完整流程** —— `NavigationOverlay.swift`、`NavigationOverlaySession.swift`
    - 依赖：步骤 5
    - 行为：Return 返回当前高亮；Esc 返回 `nil`；`hjkl` 与方向键等价；按住 ⌘ 跳过插入位置；在同一目标上松开鼠标才算选中；取消路径表的每一行都返回 `nil`；同一窗口再开一个时前一个返回 `nil`；结束后父窗口重新成为 key、first responder 不变；结果只回报一次
@@ -471,3 +471,4 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 | 2026-12-22 | 整组的边接受组内任一分栏作写法，返回值统一用最后一个分栏 | 宿主自己构造目标时不必知道代表是谁 |
 | 2026-12-22 | 形状枚举提到顶层，叫 `NavigationOverlayTargetShape`，原名留作 typealias | 嵌在泛型结构体里会随标识类型各不相同，非泛型的几何与会话收不了 |
 | 2026-12-22 | 示例 App 不必先复制成名为 `IDEKit` 的目录 | 实测从工作树直接构建成功；UIFoundation 的示例工程有这个限制，是因为它按 `../../UIFoundation` 引用 |
+| 2026-12-22 | 对比描边画成垫在后面、大 1 pt 的同形状，圆点用 `CALayer` 加圆角 | 直接描边会有线横穿圆点与插入条相接的地方 |

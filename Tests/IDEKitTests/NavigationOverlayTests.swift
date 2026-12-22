@@ -292,11 +292,437 @@ struct NavigationOverlayTests {
         #expect(NavigationOverlayGeometry.area(of: [], in: host.window) == .zero)
     }
 
+    // MARK: - Label and end dots
+
+    private static let visibleBounds = NSRect(x: 10, y: 10, width: 400, height: 300)
+
+    @Test("The label sits 12 points wider and 6 points taller than its text, in the middle of the highlight")
+    func labelFrame() {
+        #expect(
+            NavigationOverlayGeometry.labelFrame(
+                textSize: NSSize(width: 96, height: 16),
+                highlightFrame: NSRect(x: 100, y: 50, width: 200, height: 200),
+                visibleBounds: Self.visibleBounds
+            ) == NSRect(x: 140, y: 136, width: 120, height: 28)
+        )
+    }
+
+    @Test("A label that would leave the visible part of the overlay is pushed back into it", arguments: [
+        // Left, right, bottom and top.
+        (NSRect(x: 8, y: 50, width: 4, height: 200), NSPoint(x: 10, y: 136)),
+        (NSRect(x: 408, y: 50, width: 4, height: 200), NSPoint(x: 290, y: 136)),
+        (NSRect(x: 100, y: 8, width: 200, height: 4), NSPoint(x: 140, y: 10)),
+        (NSRect(x: 100, y: 308, width: 200, height: 4), NSPoint(x: 140, y: 282)),
+    ])
+    func labelStaysVisible(highlightFrame: NSRect, expectedOrigin: NSPoint) {
+        #expect(
+            NavigationOverlayGeometry.labelFrame(
+                textSize: NSSize(width: 96, height: 16),
+                highlightFrame: highlightFrame,
+                visibleBounds: Self.visibleBounds
+            ) == NSRect(origin: expectedOrigin, size: NSSize(width: 120, height: 28))
+        )
+    }
+
+    @Test("A label longer than the visible part of the overlay is cut to its width")
+    func labelLongerThanOverlay() {
+        let labelFrame = NavigationOverlayGeometry.labelFrame(
+            textSize: NSSize(width: 900, height: 16),
+            highlightFrame: NSRect(x: 100, y: 50, width: 200, height: 200),
+            visibleBounds: Self.visibleBounds
+        )
+        #expect(labelFrame == NSRect(x: 10, y: 136, width: 400, height: 28))
+    }
+
+    @Test("The end dots are centered on the bar, 2 points inside its ends; a region has none")
+    func endDotCenters() {
+        #expect(
+            NavigationOverlayGeometry.endDotCenters(
+                highlightFrame: NSRect(x: 100, y: 48, width: 4, height: 204),
+                shape: .edge(.maxX)
+            ) == [NSPoint(x: 102, y: 50), NSPoint(x: 102, y: 250)]
+        )
+        #expect(
+            NavigationOverlayGeometry.endDotCenters(
+                highlightFrame: NSRect(x: 98, y: 50, width: 304, height: 4),
+                shape: .edge(.minY)
+            ) == [NSPoint(x: 100, y: 52), NSPoint(x: 400, y: 52)]
+        )
+        #expect(NavigationOverlayGeometry.endDotCenters(highlightFrame: Self.area, shape: .region) == [])
+    }
+
+    // MARK: - Overlay window
+
+    @MainActor
+    @Test("The overlay is a child of the window, 10 points larger on every side")
+    func overlayCoversParentWindow() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        #expect(fixture.host.window.childWindows == [fixture.overlayWindow])
+        #expect(fixture.overlayWindow.frame == fixture.host.window.frame.insetBy(dx: -10, dy: -10))
+        #expect(!fixture.overlayWindow.isOpaque)
+        #expect(!fixture.overlayWindow.hasShadow)
+        #expect(!fixture.overlayWindow.isMovable)
+        #expect(fixture.overlayWindow.acceptsMouseMovedEvents)
+        #expect(fixture.overlayWindow.isExcludedFromWindowsMenu)
+        #expect(!fixture.overlayWindow.isRestorable)
+    }
+
+    @MainActor
+    @Test("The overlay can become key, and never main")
+    func overlayBecomesKeyOnly() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        #expect(fixture.overlayWindow.canBecomeKey)
+        #expect(!fixture.overlayWindow.canBecomeMain)
+    }
+
+    @MainActor
+    @Test("The overlay and its highlight follow the window when it moves or is resized")
+    func overlayFollowsParentWindow() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        fixture.leftView.autoresizingMask = [.height]
+
+        fixture.host.window.setFrameOrigin(NSPoint(x: 60, y: 80))
+        #expect(fixture.overlayWindow.frame == fixture.host.window.frame.insetBy(dx: -10, dy: -10))
+        #expect(fixture.highlightView.highlightLayer.frame == NSRect(x: 10, y: 10, width: 200, height: 300))
+
+        fixture.host.window.setContentSize(NSSize(width: 500, height: 360))
+        #expect(fixture.overlayWindow.frame == fixture.host.window.frame.insetBy(dx: -10, dy: -10))
+        #expect(fixture.highlightView.highlightLayer.frame == NSRect(x: 10, y: 10, width: 200, height: 360))
+    }
+
+    @MainActor
+    @Test("The highlight fits a pane of an EditorSplitView as soon as the window is resized")
+    func highlightFollowsSplitViewPane() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        let rootView = try #require(fixture.leftView.superview)
+        let splitView = EditorSplitView()
+        splitView.isVertical = false
+        splitView.translatesAutoresizingMaskIntoConstraints = false
+        rootView.addSubview(splitView)
+        NSLayoutConstraint.activate([
+            splitView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
+            splitView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+            splitView.topAnchor.constraint(equalTo: rootView.topAnchor),
+            splitView.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+        ])
+        splitView.addArrangedSubview(fixture.leftView)
+        fixture.host.layout()
+
+        fixture.host.window.setContentSize(NSSize(width: 500, height: 360))
+        #expect(fixture.highlightView.highlightLayer.frame == NSRect(x: 10, y: 10, width: 500, height: 360))
+    }
+
+    @MainActor
+    @Test("Finishing removes the overlay and reports the result once")
+    func finishingReportsOnce() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.session.confirm()
+        fixture.session.finish(with: nil)
+
+        #expect(fixture.results == [0])
+        #expect(fixture.host.window.childWindows?.isEmpty ?? true)
+    }
+
+    // MARK: - Highlight
+
+    @MainActor
+    @Test("A region is filled a quarter with the accent color and has a 2-point border, but no dots or contrast")
+    func regionHighlight() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        let highlightLayer = fixture.highlightView.highlightLayer
+
+        #expect(highlightLayer.frame == NSRect(x: 10, y: 10, width: 200, height: 300))
+        #expect(highlightLayer.cornerRadius == CGFloat(5))
+        #expect(highlightLayer.borderWidth == CGFloat(2))
+        #expect(highlightLayer.opacity == Float(1))
+        #expect(try abs(#require(highlightLayer.backgroundColor).alpha - 0.25) < 0.001)
+        #expect(try #require(highlightLayer.borderColor).alpha == CGFloat(1))
+        #expect(fixture.highlightView.contrastLayers.allSatisfy { $0.opacity == 0 })
+        #expect(fixture.highlightView.endDotLayers.allSatisfy { $0.opacity == 0 })
+    }
+
+    @MainActor
+    @Test("A region is filled a little more while pressed")
+    func pressedRegionHighlight() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.highlightView.isPressed = true
+        #expect(try abs(#require(fixture.highlightView.highlightLayer.backgroundColor).alpha - 0.35) < 0.001)
+        fixture.highlightView.isPressed = false
+        #expect(try abs(#require(fixture.highlightView.highlightLayer.backgroundColor).alpha - 0.25) < 0.001)
+    }
+
+    @MainActor
+    @Test("An edge is a solid bar with a dot at each end, all outlined by 1 point", arguments: [
+        (NSAppearance.Name.aqua, CGFloat(1)),
+        (NSAppearance.Name.darkAqua, CGFloat(0)),
+    ])
+    func edgeHighlight(appearanceName: NSAppearance.Name, expectedContrastWhite: CGFloat) throws {
+        let fixture = PresentedOverlay(appearanceName: appearanceName, initialTargetIndex: 1)
+        defer { fixture.tearDown() }
+        let highlightView = fixture.highlightView
+
+        // The pane's right side is at x 200 of the window, 210 of the overlay.
+        #expect(highlightView.highlightLayer.frame == NSRect(x: 209.5, y: 8, width: 4, height: 304))
+        #expect(highlightView.highlightLayer.cornerRadius == CGFloat(2))
+        #expect(try #require(highlightView.highlightLayer.backgroundColor).alpha == CGFloat(1))
+        #expect(highlightView.endDotLayers.map(\.frame) == [
+            NSRect(x: 207.5, y: 6, width: 8, height: 8),
+            NSRect(x: 207.5, y: 306, width: 8, height: 8),
+        ])
+        #expect(highlightView.endDotLayers.allSatisfy { $0.opacity == 1 && $0.cornerRadius == 4 })
+
+        #expect(highlightView.contrastLayers.map(\.frame) == [
+            NSRect(x: 208.5, y: 7, width: 6, height: 306),
+            NSRect(x: 206.5, y: 5, width: 10, height: 10),
+            NSRect(x: 206.5, y: 305, width: 10, height: 10),
+        ])
+        for contrastLayer in highlightView.contrastLayers {
+            let contrastColor = try #require(contrastLayer.backgroundColor.flatMap(NSColor.init(cgColor:)))
+            #expect(contrastColor.usingColorSpace(.genericGray)?.whiteComponent == expectedContrastWhite)
+            #expect(contrastLayer.opacity == Float(1))
+        }
+    }
+
+    @MainActor
+    @Test("The contrast outline is resolved again when the appearance changes under the overlay")
+    func contrastFollowsAppearance() throws {
+        let fixture = PresentedOverlay(appearanceName: .aqua, initialTargetIndex: 1)
+        defer { fixture.tearDown() }
+
+        fixture.host.window.appearance = NSAppearance(named: .darkAqua)
+        fixture.highlightView.displayIfNeeded()
+
+        let contrastColor = try #require(fixture.highlightView.contrastLayers[0].backgroundColor.flatMap(NSColor.init(cgColor:)))
+        #expect(contrastColor.usingColorSpace(.genericGray)?.whiteComponent == CGFloat(0))
+    }
+
+    @MainActor
+    @Test("The label shows the target's text in the middle of the highlight, and disappears when there is none")
+    func label() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        let highlightView = fixture.highlightView
+
+        #expect(highlightView.textLayer.string as? String == "Open in Editor")
+        #expect(highlightView.labelLayer.opacity == Float(1))
+        #expect(highlightView.labelLayer.cornerRadius == CGFloat(5))
+        #expect(abs(highlightView.labelLayer.frame.midX - 110) <= 0.5)
+        #expect(abs(highlightView.labelLayer.frame.midY - 160) <= 0.5)
+        #expect(highlightView.textLayer.frame == highlightView.labelLayer.bounds.insetBy(dx: 12, dy: 6))
+
+        fixture.session.highlightTarget(at: 2)
+        #expect(highlightView.labelLayer.opacity == Float(0))
+    }
+
+    @MainActor
+    @Test("The label of a bar along the window's edge stays inside the window")
+    func labelStaysInsideParentWindow() {
+        let fixture = PresentedOverlay(initialTargetIndex: 3)
+        defer { fixture.tearDown() }
+
+        // The window begins 10 points into the overlay.
+        #expect(fixture.highlightView.labelLayer.frame.minX == CGFloat(10))
+        #expect(fixture.highlightView.highlightLayer.frame.midX == CGFloat(8.5))
+    }
+
+    @MainActor
+    @Test("The highlight glides to the next target in 0.15 seconds, and first appears where it belongs")
+    func highlightMovesAnimated() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        fixture.overlayWindow.traitOverrides.reduceMotion = .off
+        let highlightLayer = fixture.highlightView.highlightLayer
+        #expect(highlightLayer.animationKeys() ?? [] == [])
+
+        // Core Animation animates only what it has shown before.
+        CATransaction.flush()
+        fixture.session.highlightTarget(at: 2)
+        #expect(try #require(highlightLayer.animation(forKey: "position")).duration == 0.15)
+    }
+
+    @MainActor
+    @Test("With reduced motion the highlight jumps to the next target")
+    func highlightJumpsWithReducedMotion() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        fixture.overlayWindow.traitOverrides.reduceMotion = .on
+
+        CATransaction.flush()
+        fixture.session.highlightTarget(at: 2)
+        #expect(fixture.highlightView.highlightLayer.animationKeys() ?? [] == [])
+        #expect(fixture.highlightView.highlightLayer.frame == NSRect(x: 213, y: 10, width: 197, height: 300))
+    }
+
+    @MainActor
+    @Test("A target whose views left the window is not highlighted and cannot be confirmed")
+    func targetWithoutAreaIsNotHighlighted() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.rightView.removeFromSuperview()
+        fixture.session.highlightTarget(at: 2)
+        #expect(fixture.highlightView.layer?.sublayers?.allSatisfy { $0.opacity == 0 } == true)
+        fixture.session.confirm()
+        #expect(fixture.results == [])
+
+        fixture.session.highlightTarget(at: 0)
+        #expect(fixture.highlightView.highlightLayer.opacity == Float(1))
+    }
+
+    // MARK: - Accessibility
+
+    @MainActor
+    @Test("VoiceOver finds the purpose on the window and one button named after the highlighted target")
+    func accessibility() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        #expect(fixture.overlayWindow.accessibilityTitle() == "Choose where to open")
+        let children = try #require(fixture.overlayWindow.accessibilityChildren())
+        #expect(children.count == 1)
+        let element = try #require(children.first as? NSAccessibilityElement)
+        #expect(element.accessibilityRole() == .button)
+        #expect(element.isAccessibilityEnabled())
+        #expect(element.accessibilityTitle() == "Left Pane")
+        #expect(element.accessibilityFrame() == fixture.host.window.convertToScreen(NSRect(x: 0, y: 0, width: 200, height: 300)))
+
+        fixture.session.highlightTarget(at: 1)
+        #expect(element.accessibilityTitle() == "New Pane Right of Left Pane")
+
+        #expect(element.accessibilityPerformPress())
+        #expect(fixture.results == [1])
+    }
+
+    // MARK: - Public entry point
+
+    @MainActor
+    @Test("The initial target is highlighted, or the first one when none is named", arguments: [
+        ("right", "Right Pane"),
+        (nil, "Left Pane"),
+        ("unknown", "Left Pane"),
+    ] as [(String?, String)])
+    func initialTarget(identifier: String?, expectedTitle: String) async throws {
+        let (host, rootView) = makeHost()
+        defer { host.tearDown() }
+        let leftView = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 300))
+        let rightView = NSView(frame: NSRect(x: 200, y: 0, width: 200, height: 300))
+        rootView.addSubview(leftView)
+        rootView.addSubview(rightView)
+        let overlay = NavigationOverlay(
+            targets: [
+                NavigationOverlayTarget(id: "left", views: [leftView], accessibilityLabel: "Left Pane"),
+                NavigationOverlayTarget(id: "right", views: [rightView], accessibilityLabel: "Right Pane"),
+            ],
+            initialTargetIdentifier: identifier,
+            accessibilityTitle: "Choose where to open"
+        )
+
+        async let selection = overlay.selectTarget(in: host.window)
+        while host.window.childWindows?.isEmpty ?? true {
+            await Task.yield()
+        }
+        let element = try #require(
+            host.window.childWindows?.first?.accessibilityChildren()?.first as? NSAccessibilityElement
+        )
+        #expect(element.accessibilityTitle() == expectedTitle)
+
+        overlay.cancel()
+        #expect(await selection == nil)
+        #expect(host.window.childWindows?.isEmpty ?? true)
+    }
+
+    @MainActor
+    @Test("With no targets there is nothing to pick, and no overlay")
+    func noTargets() async {
+        let (host, _) = makeHost()
+        defer { host.tearDown() }
+        let overlay = NavigationOverlay<String>(targets: [], accessibilityTitle: "Choose where to open")
+
+        #expect(await overlay.selectTarget(in: host.window) == nil)
+        #expect(host.window.childWindows?.isEmpty ?? true)
+    }
+
     @MainActor
     private func makeHost() -> (host: TestWindowHost, rootView: NSView) {
         let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300))
         let rootView = NSView()
         host.host(rootView)
         return (host, rootView)
+    }
+}
+
+/// A 400 × 300 window split at x 200 into two panes 3 points apart, with an overlay over it. The
+/// targets are the left pane, its right edge, the right pane, which has no label, and the left pane's
+/// left edge, which is also the window's.
+@MainActor
+private final class PresentedOverlay {
+    let host: TestWindowHost
+    let leftView = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 300))
+    let rightView = NSView(frame: NSRect(x: 203, y: 0, width: 197, height: 300))
+    let session: NavigationOverlaySession
+
+    /// What the session reported, in order.
+    private(set) var results: [Int?] = []
+
+    var overlayWindow: NavigationOverlayWindow { session.overlayWindow }
+    var highlightView: NavigationOverlayHighlightView { session.overlayWindow.highlightView }
+
+    init(appearanceName: NSAppearance.Name = .aqua, initialTargetIndex: Int = 0) {
+        host = TestWindowHost(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.borderless, .resizable],
+            appearanceName: appearanceName
+        )
+        let rootView = NSView()
+        host.host(rootView)
+        rootView.addSubview(leftView)
+        rootView.addSubview(rightView)
+
+        session = NavigationOverlaySession(
+            targets: [
+                NavigationOverlayTarget(
+                    id: 0,
+                    views: [leftView],
+                    label: "Open in Editor",
+                    accessibilityLabel: "Left Pane"
+                ),
+                NavigationOverlayTarget(
+                    id: 1,
+                    views: [leftView],
+                    shape: .edge(.maxX),
+                    label: "Open in New Editor",
+                    accessibilityLabel: "New Pane Right of Left Pane"
+                ),
+                NavigationOverlayTarget(id: 2, views: [rightView], accessibilityLabel: "Right Pane"),
+                NavigationOverlayTarget(
+                    id: 3,
+                    views: [leftView],
+                    shape: .edge(.minX),
+                    label: "Open in New Editor",
+                    accessibilityLabel: "New Pane Left of Left Pane"
+                ),
+            ],
+            initialTargetIndex: initialTargetIndex,
+            accessibilityTitle: "Choose where to open"
+        )
+        session.present(over: host.window) { [unowned self] result in
+            results.append(result)
+        }
+    }
+
+    func tearDown() {
+        session.finish(with: nil)
+        host.tearDown()
     }
 }

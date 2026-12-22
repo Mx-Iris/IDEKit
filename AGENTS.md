@@ -34,7 +34,7 @@
   ```bash
   queued-build swift-xcode-build build --project Examples/IDEKitExample/IDEKitExample.xcodeproj --scheme IDEKitExample --derived-data-path /Volumes/DerivedData/Agents.noindex/<agent>/DerivedData/IDEKitExample
   ```
-- Launch arguments, for opening a page without a click: `-IDEKitExampleDemo <identifier>` picks the page (`navigationOverlay`), `-IDEKitExampleState <state>` is handed to that page. Unknown values are ignored.
+- Launch arguments, for opening a page without a click: `-IDEKitExampleDemo <identifier>` picks the page (`navigationOverlay`), `-IDEKitExampleState <state>` is handed to that page (`navigationOverlay` takes `region` and `edge`: the overlay up, on the left pane or on its right edge). Unknown values are ignored.
   ```bash
   open -g -n <path>/IDEKitExample.app --args -IDEKitExampleDemo navigationOverlay
   ```

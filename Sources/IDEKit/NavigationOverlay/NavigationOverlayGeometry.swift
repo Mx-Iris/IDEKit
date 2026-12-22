@@ -7,6 +7,9 @@ enum NavigationOverlayGeometry {
     static let edgeHitOutset: CGFloat = 50
     static let regionHitInset: CGFloat = 2
 
+    /// The distance between a label's text and the sides of its capsule.
+    static let labelPadding = NSSize(width: 12, height: 6)
+
     /// How far a bar extends past each end of the area's edge.
     private static let edgeEndOutset: CGFloat = 2
 
@@ -72,6 +75,46 @@ enum NavigationOverlayGeometry {
     /// Insets each side, stopping where opposite sides meet.
     private static func inset(_ rect: NSRect, horizontally: CGFloat, vertically: CGFloat) -> NSRect {
         rect.insetBy(dx: min(horizontally, rect.width / 2), dy: min(vertically, rect.height / 2))
+    }
+
+    // MARK: - Decorations
+
+    /// The middles of the dots at the two ends of an edge's bar: on its center line, 2 points inside
+    /// each end, which is where the area's corners are. A region has none.
+    static func endDotCenters(highlightFrame: NSRect, shape: NavigationOverlayTargetShape) -> [NSPoint] {
+        switch shape {
+        case .region:
+            []
+        case .edge(let edge) where edge.isVertical:
+            [
+                NSPoint(x: highlightFrame.midX, y: highlightFrame.minY + edgeEndOutset),
+                NSPoint(x: highlightFrame.midX, y: highlightFrame.maxY - edgeEndOutset),
+            ]
+        case .edge:
+            [
+                NSPoint(x: highlightFrame.minX + edgeEndOutset, y: highlightFrame.midY),
+                NSPoint(x: highlightFrame.maxX - edgeEndOutset, y: highlightFrame.midY),
+            ]
+        }
+    }
+
+    /// The capsule around a label in the middle of the highlight, pushed back into `visibleBounds` where
+    /// it would stick out, and no larger than them. Sits on whole points, which keeps the text sharp.
+    static func labelFrame(textSize: NSSize, highlightFrame: NSRect, visibleBounds: NSRect) -> NSRect {
+        let size = NSSize(
+            width: min(textSize.width.rounded(.up) + labelPadding.width * 2, visibleBounds.width),
+            height: min(textSize.height.rounded(.up) + labelPadding.height * 2, visibleBounds.height)
+        )
+        let centeredOrigin = NSPoint(
+            x: (highlightFrame.midX - size.width / 2).rounded(),
+            y: (highlightFrame.midY - size.height / 2).rounded()
+        )
+        return NSRect(
+            x: min(max(centeredOrigin.x, visibleBounds.minX), visibleBounds.maxX - size.width),
+            y: min(max(centeredOrigin.y, visibleBounds.minY), visibleBounds.maxY - size.height),
+            width: size.width,
+            height: size.height
+        )
     }
 
     // MARK: - Choosing
