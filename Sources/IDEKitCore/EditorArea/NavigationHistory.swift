@@ -137,6 +137,12 @@ public enum NavigationStackChange<Entry: EditorNavigationEntry>: Hashable, Senda
     case pop(keepingCount: Int)
     case replace(keepingCount: Int, appending: [NavigationStackStep<Entry>], isAnimated: Bool)
 
+    /// Computes the minimal stack transition from `currentSteps` to `desiredSteps`.
+    ///
+    /// - Parameter rebuildingTopPage: When `true` and `desiredSteps` shares all its steps with a
+    ///   prefix of `currentSteps` (either unchanged or popped back to an earlier step), replaces
+    ///   the resulting top page instead of returning `.none` or `.pop` so the host rebuilds that
+    ///   page in place.
     public init(
         from currentSteps: [NavigationStackStep<Entry>],
         to desiredSteps: [NavigationStackStep<Entry>],
@@ -148,13 +154,12 @@ public enum NavigationStackChange<Entry: EditorNavigationEntry>: Hashable, Senda
 
         if rebuildingTopPage,
            keepingCount > 0,
-           keepingCount == currentSteps.count,
            keepingCount == desiredSteps.count
         {
             self = .replace(
                 keepingCount: keepingCount - 1,
                 appending: [desiredSteps[keepingCount - 1]],
-                isAnimated: false
+                isAnimated: keepingCount < currentSteps.count
             )
             return
         }

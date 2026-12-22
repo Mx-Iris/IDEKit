@@ -120,9 +120,9 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
     /// Optional `UserDefaults` key persisting the last selected tab index.
     public var autosaveName: String? {
         didSet {
-            guard let autosaveName else { return }
-            let savedIndex = UserDefaults.standard.integer(forKey: autosaveName)
-            guard savedIndex >= 0,
+            guard let autosaveName,
+                  let savedIndex = UserDefaults.standard.object(forKey: autosaveName) as? Int,
+                  savedIndex >= 0,
                   savedIndex < tabView.numberOfTabViewItems,
                   savedIndex < segmentedControl.segmentCount
             else { return }
@@ -269,16 +269,23 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
     /// Reconciles tabs in place so surviving view controllers keep their views without tearing down
     /// and flashing during kind switches.
     public func setTabItems(_ items: [NavigatorTabItem], initialIndex: Int? = nil) {
-        let targetIndex = initialIndex ?? max(0, min(selectedTabIndex, items.count - 1))
+        let currentIndex = selectedTabIndex
+        let fallbackIndex: Int
+        if items.isEmpty {
+            fallbackIndex = NSNotFound
+        } else if currentIndex == NSNotFound || currentIndex < 0 {
+            fallbackIndex = 0
+        } else {
+            fallbackIndex = min(currentIndex, items.count - 1)
+        }
+        let targetIndex = initialIndex ?? fallbackIndex
         segmentedControl.segmentCount = items.count
         tabItems = items
         activeTabIndices = []
 
         for (index, item) in items.enumerated() {
             applyImages(of: item, at: index)
-            if let accessibilityLabel = item.accessibilityLabel {
-                segmentedControl.setToolTip(accessibilityLabel, forSegment: index)
-            }
+            segmentedControl.setToolTip(item.accessibilityLabel, forSegment: index)
         }
 
         let targetViewControllers = items.map(\.viewController)

@@ -4,7 +4,7 @@ import IDEKit
 import Testing
 @testable import TestingSupport
 
-@Suite("Find Adapters, RowTextStyle, Loading/Skeleton, CanvasControls, and RowLayout")
+@Suite("Find Adapters, RowTextStyle, Loading/Skeleton, CanvasControls, and RowLayout", .serialized)
 struct FindAndPresentationHelpersTests {
     @MainActor
     @Test("FindModePathControlAdapter disables root, highlights accented choices, and reverts selection on click")
@@ -164,6 +164,59 @@ struct FindAndPresentationHelpersTests {
     }
 
     @MainActor
+    @Test("NSView+Skeleton preserves original NSTextView state across rapid hide(animated: true) and show")
+    func skeletonOverlayPreservesTextViewStateAcrossRapidHideAndShow() {
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 320, height: 240))
+        defer { host.tearDown() }
+
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 120))
+        textView.isEditable = true
+        textView.isSelectable = true
+        textView.textColor = .systemBlue
+        host.host(textView)
+
+        textView.showSkeleton(using: .codeEditor)
+        textView.hideSkeleton(animated: true)
+        // Re-showing before the 0.25s fade completes must not snapshot the temporary hidden state.
+        textView.showSkeleton(using: .codeEditor)
+        textView.hideSkeleton(animated: false)
+
+        #expect(!textView.isShowingSkeletonOverlay)
+        #expect(textView.isEditable)
+        #expect(textView.isSelectable)
+        #expect(textView.textColor == .systemBlue)
+    }
+
+    @MainActor
+    @Test("SkeletonPlaceholderView lays out a tall icon with a shorter single bar without constraint conflicts")
+    func skeletonPlaceholderTallIconWithShortBarLayout() throws {
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 280, height: 120))
+        defer { host.tearDown() }
+
+        let placeholder = SkeletonPlaceholderView(rows: [
+            SkeletonPlaceholderView.Row(
+                iconLength: 20,
+                bars: [SkeletonPlaceholderView.Bar(width: .fraction(0.6), height: 12)]
+            ),
+        ])
+        placeholder.isPresentingPlaceholder = true
+        host.host(placeholder)
+        host.layout()
+
+        #expect(placeholder.contentHeight == 20)
+        let rowView = try #require(placeholder.subviews.first)
+        #expect(!rowView.hasAmbiguousLayout)
+        #expect(rowView.frame.height == 20)
+        let iconView = try #require(rowView.subviews.first)
+        #expect(iconView.frame.height == 20)
+        #expect(rowView.bounds.contains(iconView.frame))
+        // The bar (or bar container) must stay 12pt tall and centered inside the 20pt row.
+        let barsView = try #require(rowView.subviews.dropFirst().first)
+        #expect(barsView.frame.height == 12)
+        #expect(abs(barsView.frame.midY - rowView.bounds.midY) <= 0.5)
+    }
+
+    @MainActor
     @Test("CanvasControlsView uses AppKitPlus.NSEffectView and updates zoom button states")
     func canvasControlsViewContracts() {
         let controlsView = CanvasControlsView(frame: .zero)
@@ -180,6 +233,12 @@ struct FindAndPresentationHelpersTests {
         #expect(controlsView.zoomLevelButton.title == "400%")
         #expect(controlsView.zoomOutButton.isEnabled)
         #expect(!controlsView.zoomInButton.isEnabled)
+
+        // Non-finite magnifications must never trap when formatting zoom readout.
+        #expect(CanvasControlsView.zoomLevelText(for: .nan) == "0%")
+        #expect(CanvasControlsView.zoomLevelText(for: .infinity) == "0%")
+        #expect(CanvasControlsView.zoomLevelText(for: -.infinity) == "0%")
+        #expect(CanvasControlsView.zoomLevelText(for: -0.5) == "0%")
     }
 
     @MainActor

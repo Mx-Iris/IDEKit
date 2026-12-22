@@ -47,7 +47,7 @@ private final class ConstrainingSplitDelegate: NSObject, NSSplitViewDelegate {
     }
 }
 
-@Suite("EditorSplitView, AreaSegmentedControl, NavigatorTabViewController, and IDENavigationController")
+@Suite("EditorSplitView, AreaSegmentedControl, NavigatorTabViewController, and IDENavigationController", .serialized)
 struct SplitAndNavigatorContainerTests {
     @MainActor
     @Test("EditorSplitView draws 3pt divider and clears divider ghosting when a pane is removed")
@@ -139,6 +139,7 @@ struct SplitAndNavigatorContainerTests {
         if #available(macOS 26.0, *) {
             #expect(nonFocusablePage.tabSwitcherOverlayViews.count == 1)
             #expect(nonFocusablePage.tabSwitcherOverlayViews.first === controller.segmentedControlBarView)
+            #expect(controller.tabView.additionalSafeAreaInsets.top > 0)
         }
 
         // Switching to the focusable tab forwards preferredFirstResponder and transfers the bar overlay.
@@ -156,6 +157,50 @@ struct SplitAndNavigatorContainerTests {
         #expect(imageDuringActivity !== imageBeforeActivity)
         controller.setActivity(false, forTabAt: 0)
         #expect(controller.segmentedControl.image(forSegment: 0) === symbolA)
+    }
+
+    @MainActor
+    @Test("NavigatorTabViewController defaults initialIndex: nil to 0, clears stale tooltips, and ignores unset autosaveName")
+    func navigatorTabViewControllerInitialSelectionTooltipsAndAutosave() throws {
+        let symbol = try #require(NSImage(systemSymbolName: "folder", accessibilityDescription: nil))
+        let page0 = SampleNavigatorPageController()
+        let page1 = SampleNavigatorPageController()
+        let page2 = SampleNavigatorPageController()
+
+        let controller = NavigatorTabViewController()
+        controller.setTabItems([
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: page0, accessibilityLabel: "Files"),
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: page1, accessibilityLabel: "Find"),
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: page2, accessibilityLabel: "Symbols"),
+        ])
+
+        // First call with default initialIndex: nil must select index 0, never the last tab.
+        #expect(controller.selectedTabIndex == 0)
+        #expect(controller.segmentedControl.toolTip(forSegment: 0) == "Files")
+
+        // Clearing accessibilityLabel on subsequent reconciliation removes the stale tooltip.
+        controller.selectTab(at: 1)
+        controller.setTabItems([
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: page0, accessibilityLabel: nil),
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: page1, accessibilityLabel: "Find"),
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: page2, accessibilityLabel: "Symbols"),
+        ])
+        #expect(controller.selectedTabIndex == 1)
+        #expect(controller.segmentedControl.toolTip(forSegment: 0) == nil)
+
+        // Assigning an autosaveName with no stored value must not reset selection to 0.
+        let unsetKey = "IDEKit.Test.UnsetAutosave.\(UUID().uuidString)"
+        UserDefaults.standard.removeObject(forKey: unsetKey)
+        defer { UserDefaults.standard.removeObject(forKey: unsetKey) }
+        controller.autosaveName = unsetKey
+        #expect(controller.selectedTabIndex == 1)
+
+        // Assigning an autosaveName with a stored value restores that saved index.
+        let savedKey = "IDEKit.Test.SavedAutosave.\(UUID().uuidString)"
+        UserDefaults.standard.set(2, forKey: savedKey)
+        defer { UserDefaults.standard.removeObject(forKey: savedKey) }
+        controller.autosaveName = savedKey
+        #expect(controller.selectedTabIndex == 2)
     }
 
     @MainActor

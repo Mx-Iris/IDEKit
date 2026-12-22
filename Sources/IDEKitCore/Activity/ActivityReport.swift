@@ -58,15 +58,16 @@ public struct ActivityWorkItem: Hashable, Sendable {
             }
         }
 
-        /// Contribution to the run's average progress, clamped to `0...1`.
+        /// Contribution to the run's average progress, clamped to `0...1` (non-finite `NaN` yields `0`).
         public var fractionCompleted: Double {
             switch self {
             case .waiting:
-                0
+                return 0
             case .running(let fractionCompleted):
-                min(max(fractionCompleted ?? 0, 0), 1)
+                guard let fractionCompleted, !fractionCompleted.isNaN else { return 0 }
+                return min(max(fractionCompleted, 0), 1)
             case .succeeded, .failed, .cancelled, .ended:
-                1
+                return 1
             }
         }
     }

@@ -3,7 +3,7 @@ import IDEKit
 import Testing
 @testable import TestingSupport
 
-@Suite("ToolbarActivityView, ActivityProgressRing, and ToolbarPopoverPicker")
+@Suite("ToolbarActivityView, ActivityProgressRing, and ToolbarPopoverPicker", .serialized)
 struct ToolbarActivityAndPickerTests {
     @MainActor
     @Test("ActivityProgressRing clamps determinate values and spins while indeterminate")
@@ -20,6 +20,9 @@ struct ToolbarActivityAndPickerTests {
         ring.setValue(.determinate(120), animated: false)
         #expect(ring.arcLayer.strokeEnd == 1)
         #expect(!ring.isRotating)
+
+        ring.setValue(.determinate(.nan), animated: false)
+        #expect(ring.arcLayer.strokeEnd == 0)
     }
 
     @MainActor
@@ -101,5 +104,8 @@ struct ToolbarActivityAndPickerTests {
         #expect(!picker.showsWholeComponent)
         picker.setHoveredForTesting(true)
         #expect(activityView.leadingPickerHoverState == .hovered(targetWidth: picker.wantedWidth))
+
+        // In Glass design, clamped leadingPicker must preserve the full textInset gap before statusTextFrame.
+        #expect(picker.frame.maxX <= activityView.statusTextFrame.minX - ToolbarActivityView.textInset + 0.5)
     }
 }

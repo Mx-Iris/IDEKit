@@ -79,9 +79,16 @@ struct EditorAreaStateMachineTests {
         #expect(NavigationStackChange(from: [stepZero], to: [stepZero]) == .none)
         #expect(NavigationStackChange(from: [stepZero], to: [stepZero, stepOne]) == .push(stepOne))
         #expect(NavigationStackChange(from: [stepZero, stepOne], to: [stepZero]) == .pop(keepingCount: 1))
+        let alphaUpdated = SampleNavigationEntry(symbolName: "Alpha", detail: "v2")
+        let stepZeroUpdated = NavigationStackStep(tabIdentifier: firstTab, index: 0, entry: alphaUpdated)
+
         #expect(
             NavigationStackChange(from: [stepZero], to: [stepZero], rebuildingTopPage: true)
                 == .replace(keepingCount: 0, appending: [stepZero], isAnimated: false)
+        )
+        #expect(
+            NavigationStackChange(from: [stepZero, stepOne], to: [stepZeroUpdated], rebuildingTopPage: true)
+                == .replace(keepingCount: 0, appending: [stepZeroUpdated], isAnimated: true)
         )
         #expect(
             NavigationStackChange(from: [stepZero], to: [secondTabZero])

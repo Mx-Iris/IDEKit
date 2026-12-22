@@ -1,5 +1,53 @@
 import AppKit
 @preconcurrency import AppKitPlus
+import os
+
+/// Self-cancelling observation handle returned by
+/// `FilterFieldStateStoring.observeExternalStateChanges(forGroup:handler:)`.
+///
+/// Automatically unregisters when deallocated or when `invalidate()` is called.
+public final class FilterFieldStateObservation: @unchecked Sendable {
+    private let invalidationHandlerLock: OSAllocatedUnfairLock<(@Sendable () -> Void)?>
+
+    public init(onInvalidate: @escaping @Sendable () -> Void) {
+        self.invalidationHandlerLock = OSAllocatedUnfairLock(initialState: onInvalidate)
+    }
+
+    /// Convenience handle removing `observer` from the exact `notificationCenter` that registered it.
+    public convenience init(notificationCenter: NotificationCenter, observer: NSObjectProtocol) {
+        let registration = NotificationRegistration(notificationCenter: notificationCenter, observer: observer)
+        self.init {
+            registration.removeObserver()
+        }
+    }
+
+    public func invalidate() {
+        let handler = invalidationHandlerLock.withLock { storedHandler -> (@Sendable () -> Void)? in
+            let currentHandler = storedHandler
+            storedHandler = nil
+            return currentHandler
+        }
+        handler?()
+    }
+
+    deinit {
+        invalidate()
+    }
+
+    private final class NotificationRegistration: @unchecked Sendable {
+        let notificationCenter: NotificationCenter
+        let observer: NSObjectProtocol
+
+        init(notificationCenter: NotificationCenter, observer: NSObjectProtocol) {
+            self.notificationCenter = notificationCenter
+            self.observer = observer
+        }
+
+        func removeObserver() {
+            notificationCenter.removeObserver(observer)
+        }
+    }
+}
 
 /// Persistence and cross-page change notification interface for `NavigatorTextFilterFieldAdapter`
 /// recent filter lists, decoupling the adapter from any concrete settings container.
@@ -10,7 +58,7 @@ public protocol FilterFieldStateStoring: AnyObject {
     func observeExternalStateChanges(
         forGroup groupIdentifier: String,
         handler: @escaping @MainActor () -> Void
-    ) -> NSObjectProtocol
+    ) -> FilterFieldStateObservation
 }
 
 /// Default `UserDefaults`-backed implementation of `FilterFieldStateStoring`.
@@ -24,6 +72,7 @@ public final class UserDefaultsFilterFieldStateStore: FilterFieldStateStoring {
     private let userDefaults: UserDefaults
     private let storageKey: String
     private let notificationCenter = NotificationCenter()
+    package private(set) var deliveredNotificationCount = 0
 
     public init(
         userDefaults: UserDefaults = .standard,
@@ -52,19 +101,21 @@ public final class UserDefaultsFilterFieldStateStore: FilterFieldStateStoring {
     public func observeExternalStateChanges(
         forGroup groupIdentifier: String,
         handler: @escaping @MainActor () -> Void
-    ) -> NSObjectProtocol {
-        notificationCenter.addObserver(
+    ) -> FilterFieldStateObservation {
+        let observer = notificationCenter.addObserver(
             forName: Self.stateDidChangeNotification,
             object: self,
             queue: .main
-        ) { notification in
+        ) { [weak self] notification in
             guard let changedGroup = notification.userInfo?[Self.groupIdentifierUserInfoKey] as? String,
                   changedGroup == groupIdentifier
             else { return }
             MainActor.assumeIsolated {
+                self?.deliveredNotificationCount += 1
                 handler()
             }
         }
+        return FilterFieldStateObservation(notificationCenter: notificationCenter, observer: observer)
     }
 }
 
@@ -119,7 +170,7 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
     private var isTakingUpSavedState = false
 
     nonisolated(unsafe) private var menuActionObserver: NSObjectProtocol?
-    nonisolated(unsafe) private var externalStateObserver: NSObjectProtocol?
+    private var externalStateObservation: FilterFieldStateObservation?
 
     public var onFilterChange: ((NavigatorTextFilter) -> Void)?
 
@@ -172,7 +223,7 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
             }
         }
 
-        externalStateObserver = stateStore.observeExternalStateChanges(forGroup: recentFiltersGroupIdentifier) { [weak self] in
+        externalStateObservation = stateStore.observeExternalStateChanges(forGroup: recentFiltersGroupIdentifier) { [weak self] in
             self?.takeUpStateSavedElsewhere()
         }
     }
@@ -180,9 +231,6 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
     deinit {
         if let menuActionObserver {
             NotificationCenter.default.removeObserver(menuActionObserver)
-        }
-        if let externalStateObserver {
-            NotificationCenter.default.removeObserver(externalStateObserver)
         }
     }
 

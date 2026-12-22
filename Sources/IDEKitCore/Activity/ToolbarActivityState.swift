@@ -191,9 +191,11 @@ public enum ActivityTextFormatting {
         ]
     }
 
-    /// Floors `fractionCompleted` clamped to `0...1` into an integer percentage `0...100`.
+    /// Floors `fractionCompleted` clamped to `0...1` into an integer percentage `0...100`
+    /// (treating `NaN` safely as `0`).
     public static func percent(of fractionCompleted: Double) -> Int {
-        Int((min(max(fractionCompleted, 0), 1) * 100).rounded(.down))
+        guard !fractionCompleted.isNaN else { return 0 }
+        return Int((min(max(fractionCompleted, 0), 1) * 100).rounded(.down))
     }
 
     /// Formats `date` using short relative date + short time formatting (for example, `"Today at 19:33"`).

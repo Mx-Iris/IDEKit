@@ -34,5 +34,9 @@ struct TestingSupportTests {
         store.setFilterFieldState(payload, forGroup: "symbols")
         #expect(notifiedCount == 1)
         #expect(store.filterFieldState(forGroup: "symbols") == payload)
+
+        token.invalidate()
+        store.setFilterFieldState(Data([4, 5]), forGroup: "symbols")
+        #expect(notifiedCount == 1)
     }
 }

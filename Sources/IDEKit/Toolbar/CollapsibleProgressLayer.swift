@@ -156,7 +156,7 @@ final class CollapsibleProgressLayer: CALayer {
     /// falling back to a circular rounded rectangle up to a full circle.
     static func continuousRoundedRectPath(in rect: CGRect, cornerRadius: CGFloat) -> CGPath {
         let halfSide = min(rect.width, rect.height) / 2
-        let radius = min(max(cornerRadius, 0), halfSide)
+        let radius = cornerRadius.isFinite ? min(max(cornerRadius, 0), halfSide) : 0
         let continuousLimit = halfSide / 1.52866483
         guard radius > 0 else { return CGPath(rect: rect, transform: nil) }
         guard radius <= continuousLimit else {

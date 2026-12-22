@@ -80,10 +80,23 @@ public extension NSView {
     func showSkeleton(using configuration: SkeletonConfiguration = .default) {
         if skeletonState.overlayView != nil { return }
 
+        // Discard any still-fading overlays from a prior hide so overlays never visually stack.
+        for fadingOverlay in skeletonState.fadingOverlayViews {
+            fadingOverlay.stopAnimating()
+            fadingOverlay.removeFromSuperview()
+        }
+        skeletonState.fadingOverlayViews.removeAll()
+
         if let textView = self as? NSTextView {
-            skeletonState.originalEditable = textView.isEditable
-            skeletonState.originalSelectable = textView.isSelectable
-            skeletonState.originalTextColor = textView.textColor
+            // Preserve the true original attributes if a previous hide animation had not restored
+            // them yet; never snapshot the temporary hidden values.
+            if skeletonState.savedTextViewState == nil {
+                skeletonState.savedTextViewState = SkeletonState.SavedTextViewState(
+                    isEditable: textView.isEditable,
+                    isSelectable: textView.isSelectable,
+                    textColor: textView.textColor
+                )
+            }
 
             textView.isSelectable = false
             textView.isEditable = false
@@ -115,33 +128,52 @@ public extension NSView {
     /// Fades out and removes the active shimmer overlay, restoring saved `NSTextView` state.
     @MainActor
     func hideSkeleton(animated: Bool = true) {
-        guard let overlayView = skeletonState.overlayView else { return }
+        let activeOverlayView = skeletonState.overlayView
         skeletonState.overlayView = nil
 
-        let finishRemoval: @MainActor () -> Void = { [weak self] in
-            overlayView.stopAnimating()
-            overlayView.removeFromSuperview()
-            guard let self, self.skeletonState.overlayView == nil else { return }
-            if let textView = self as? NSTextView {
-                textView.isEditable = self.skeletonState.originalEditable
-                textView.isSelectable = self.skeletonState.originalSelectable
-                textView.textColor = self.skeletonState.originalTextColor ?? .labelColor
+        if !animated {
+            if let activeOverlayView {
+                activeOverlayView.stopAnimating()
+                activeOverlayView.removeFromSuperview()
             }
-        }
-
-        guard animated else {
-            finishRemoval()
+            for fadingOverlay in skeletonState.fadingOverlayViews {
+                fadingOverlay.stopAnimating()
+                fadingOverlay.removeFromSuperview()
+            }
+            skeletonState.fadingOverlayViews.removeAll()
+            restoreSavedTextViewStateIfIdle()
             return
         }
+
+        guard let overlayView = activeOverlayView else { return }
+        skeletonState.fadingOverlayViews.append(overlayView)
 
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.25
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
             overlayView.animator().alphaValue = 0.0
-        } completionHandler: {
+        } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                finishRemoval()
+                overlayView.stopAnimating()
+                overlayView.removeFromSuperview()
+                guard let self else { return }
+                self.skeletonState.fadingOverlayViews.removeAll { $0 === overlayView }
+                self.restoreSavedTextViewStateIfIdle()
             }
+        }
+    }
+
+    @MainActor
+    private func restoreSavedTextViewStateIfIdle() {
+        guard skeletonState.overlayView == nil,
+              skeletonState.fadingOverlayViews.isEmpty,
+              let savedTextViewState = skeletonState.savedTextViewState
+        else { return }
+        skeletonState.savedTextViewState = nil
+        if let textView = self as? NSTextView {
+            textView.isEditable = savedTextViewState.isEditable
+            textView.isSelectable = savedTextViewState.isSelectable
+            textView.textColor = savedTextViewState.textColor ?? .labelColor
         }
     }
 
@@ -155,10 +187,15 @@ public extension NSView {
 
 @MainActor
 private final class SkeletonState {
+    struct SavedTextViewState {
+        var isEditable: Bool
+        var isSelectable: Bool
+        var textColor: NSColor?
+    }
+
     weak var overlayView: SkeletonOverlayView?
-    var originalEditable = true
-    var originalSelectable = true
-    var originalTextColor: NSColor?
+    var fadingOverlayViews: [SkeletonOverlayView] = []
+    var savedTextViewState: SavedTextViewState?
 }
 
 @MainActor

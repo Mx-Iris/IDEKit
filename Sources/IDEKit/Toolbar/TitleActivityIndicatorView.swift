@@ -67,6 +67,12 @@ public final class TitleActivityIndicatorView: NSControl {
     private var showingCompletionContent = false
     private var activityCount = 0
     private var sequenceGeneration = 0
+    private var rotationGeneration = 0
+    package private(set) var indeterminateStepCount = 0
+
+    package var isRotatingIndeterminately: Bool {
+        shouldRotateLinearly
+    }
 
     nonisolated(unsafe) private var windowObservations: [NSObjectProtocol] = []
 
@@ -252,8 +258,10 @@ public final class TitleActivityIndicatorView: NSControl {
 
     package static func visualProgress(for fractionCompleted: Double?) -> CGFloat {
         guard let fractionCompleted else { return indeterminateVisual }
-        guard fractionCompleted < 1 else { return 1 }
-        return visualMinimum + CGFloat(fractionCompleted) * (visualMaximumBeforeCompletion - visualMinimum)
+        guard !fractionCompleted.isNaN else { return visualMinimum }
+        let clampedFraction = min(max(fractionCompleted, 0), 1)
+        guard clampedFraction < 1 else { return 1 }
+        return visualMinimum + CGFloat(clampedFraction) * (visualMaximumBeforeCompletion - visualMinimum)
     }
 
     private var visual: CGFloat {
@@ -280,13 +288,15 @@ public final class TitleActivityIndicatorView: NSControl {
             rollBack()
         }
         if isIndeterminate != wasIndeterminate {
+            rotationGeneration += 1
             if isIndeterminate {
                 shouldRotateLinearly = true
+                shouldRotateWithSpring = false
             } else {
                 shouldRotateLinearly = false
                 shouldRotateWithSpring = true
             }
-            rotateIndeterminateSpinner()
+            rotateIndeterminateSpinner(generation: rotationGeneration)
         }
         if isComplete != wasComplete {
             isComplete ? playCompletion() : playRetraction(isDeterminate: !isIndeterminate)
@@ -295,7 +305,10 @@ public final class TitleActivityIndicatorView: NSControl {
 
     private func jumpToEndOfRun() {
         sequenceGeneration += 1
+        rotationGeneration += 1
         shouldRotateLinearly = false
+        shouldRotateWithSpring = false
+        isRollingBack = false
         centerWasCollapsed = true
         collapseCenter = true
         showingCompletionContent = true
@@ -312,6 +325,9 @@ public final class TitleActivityIndicatorView: NSControl {
 
     private func jumpToRun(fractionCompleted: Double?) {
         sequenceGeneration += 1
+        rotationGeneration += 1
+        shouldRotateWithSpring = false
+        isRollingBack = false
         centerWasCollapsed = false
         collapseCenter = false
         showingCompletionContent = false
@@ -323,6 +339,12 @@ public final class TitleActivityIndicatorView: NSControl {
             shapeLayer.opacity = 1
             trackLayer.opacity = 1
             iconLayer.opacity = 0
+        }
+        if fractionCompleted == nil {
+            shouldRotateLinearly = true
+            rotateIndeterminateSpinner(generation: rotationGeneration)
+        } else {
+            shouldRotateLinearly = false
         }
     }
 
@@ -369,18 +391,22 @@ public final class TitleActivityIndicatorView: NSControl {
     private func rollBack() {
         guard !isRollingBack else { return }
         isRollingBack = true
+        let generation = sequenceGeneration
         animateRotation(to: rotations + 1, spring: Self.rollbackSpring)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.rollbackDuration) { [weak self] in
-            self?.isRollingBack = false
+            guard let self, self.sequenceGeneration == generation else { return }
+            self.isRollingBack = false
         }
     }
 
-    private func rotateIndeterminateSpinner() {
+    private func rotateIndeterminateSpinner(generation: Int) {
+        guard generation == rotationGeneration else { return }
         if shouldRotateLinearly {
+            indeterminateStepCount += 1
             animateRotation(to: rotations + Self.indeterminateStep, linearDuration: Self.indeterminateStepDuration)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.indeterminateStepDuration) { [weak self] in
-                guard let self, self.shouldRotateLinearly else { return }
-                self.rotateIndeterminateSpinner()
+                guard let self, self.shouldRotateLinearly, self.rotationGeneration == generation else { return }
+                self.rotateIndeterminateSpinner(generation: generation)
             }
         } else if shouldRotateWithSpring {
             shouldRotateWithSpring = false
@@ -391,6 +417,9 @@ public final class TitleActivityIndicatorView: NSControl {
     private func setActivityCount(_ newCount: Int, animated: Bool) {
         activityCount = newCount
         countLabel.stringValue = "\(min(newCount, Self.maximumShownCount))"
+        // Per Xcode 27 IDEActivityWindowTitleView (`countBadge`), shown only when multiple
+        // activities are running and progress is determinate and below completion (hidden while
+        // indeterminate or finished).
         let showsCount = newCount >= 2 && (fractionCompleted.map { $0 < 1 } ?? false)
         let isShown = !countLabel.isHidden && countLabel.alphaValue > 0
         guard animated, showsCount != isShown else {

@@ -180,10 +180,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 初始化共享桌面 IDE 壳层包 IDEKit</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>实现分支</dt><dd><code>feature/initial-idekit-package</code></dd></div>
     <div><dt>原文</dt><dd><code>draft-initial-idekit-package.md</code></dd></div>
+    <div><dt>配套文档</dt><dd><a href="../Guides/EditorAreaAndAdapters.md">EditorAreaAndAdapters</a> · <a href="../Guides/ToolbarActivityAndNavigation.md">ToolbarActivityAndNavigation</a> · <a href="../Internal/AppKitRegressionContracts.md">AppKitRegressionContracts</a> · <a href="../Internal/ReviewDecisions.md">ReviewDecisions</a></dd></div>
   </dl>
 </header>
 
@@ -214,7 +216,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decisions">
   <h2>已定核心决策与待批准项</h2>
   <div class="callout">
-    <p class="callout-title">提案已批准（Accepted），正在按 9 步加 3 检查点实现</p>
+    <p class="callout-title">9 步实现与 3 个检查点已全部完成（In Progress，第 1 轮自审已修完）</p>
     <ol>
       <li><strong>编辑区状态机</strong>：<code>IDEKitCore</code> 泛型化整套 <code>EditorArea&lt;Entry&gt;</code>、<code>EditorPane</code>、<code>DocumentTab</code>、<code>NavigationHistory</code> 与 <code>TabBarSnapshot</code>。</li>
       <li><strong>模糊过滤依赖</strong>：<code>IDEKitCore</code> 保持零第三方依赖，经 <code>FilterMatching</code> 协议注入匹配后端，顺手修复 <code>OpenQuicklyRanking</code> 无序 range 与次级权重问题。</li>
@@ -519,16 +521,23 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <details>
     <summary>IDEKit AppKit 脱 Rx 适配器与容器签名</summary>
     <div class="details-body">
-<pre><code><span class="token-keyword">@MainActor public final class</span> <span class="token-type">EditorTabBarAdapter</span>&lt;<span class="token-type">TabIdentifier</span>: <span class="token-type">Hashable</span> &amp; <span class="token-type">Sendable</span>, <span class="token-type">Icon</span>: <span class="token-type">Hashable</span> &amp; <span class="token-type">Sendable</span>&gt;: <span class="token-type">NSObject</span> {
+<pre><code><span class="token-keyword">@MainActor public final class</span> <span class="token-type">EditorTabBarAdapter</span>&lt;<span class="token-type">TabIdentifier</span>: <span class="token-type">Hashable</span> &amp; <span class="token-type">Sendable</span>, <span class="token-type">Icon</span>: <span class="token-type">Hashable</span> &amp; <span class="token-type">Sendable</span>&gt; {
     <span class="token-keyword">public var</span> onSelectTab: ((<span class="token-type">TabIdentifier</span>) -&gt; <span class="token-type">Void</span>)?
     <span class="token-keyword">public var</span> onCloseTab: ((<span class="token-type">TabIdentifier</span>) -&gt; <span class="token-type">Void</span>)?
     <span class="token-keyword">public var</span> onReorderTabs: (([<span class="token-type">TabIdentifier</span>]) -&gt; <span class="token-type">Void</span>)?
     <span class="token-keyword">public var</span> menuProvider: ((<span class="token-type">TabIdentifier</span>) -&gt; <span class="token-type">NSMenu</span>?)?
 }
 
+<span class="token-keyword">public final class</span> <span class="token-type">FilterFieldStateObservation</span>: <span class="token-keyword">@unchecked</span> <span class="token-type">Sendable</span> {
+    <span class="token-keyword">public init</span>(onInvalidate: <span class="token-keyword">@escaping @Sendable</span> () -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">public convenience init</span>(notificationCenter: <span class="token-type">NotificationCenter</span>, observer: <span class="token-type">NSObjectProtocol</span>)
+    <span class="token-keyword">public func</span> invalidate()
+}
+
 <span class="token-keyword">@MainActor public protocol</span> <span class="token-type">FilterFieldStateStoring</span>: <span class="token-type">AnyObject</span> {
     <span class="token-keyword">func</span> filterFieldState(forGroup groupIdentifier: <span class="token-type">String</span>) -&gt; <span class="token-type">Data</span>?
     <span class="token-keyword">func</span> setFilterFieldState(_ state: <span class="token-type">Data</span>?, forGroup groupIdentifier: <span class="token-type">String</span>)
+    <span class="token-keyword">func</span> observeExternalStateChanges(forGroup groupIdentifier: <span class="token-type">String</span>, handler: <span class="token-keyword">@escaping @MainActor</span> () -&gt; <span class="token-type">Void</span>) -&gt; <span class="token-type">FilterFieldStateObservation</span>
 }
 
 <span class="token-keyword">@MainActor open class</span> <span class="token-type">NavigatorTabViewController</span>: <span class="token-type">NSLayerBackedViewController</span> {
@@ -587,20 +596,20 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>落地步骤（带验收 + 3 检查点）</h2>
   <div class="table-wrap">
   <table>
-    <thead><tr><th>步骤</th><th>依赖</th><th>交付内容</th><th>实测验收</th></tr></thead>
+    <thead><tr><th>步骤</th><th>依赖</th><th>交付内容</th><th>实测验收与证据（全部已完成）</th></tr></thead>
     <tbody>
-      <tr><td class="numeric">1</td><td>无</td><td>仓库骨架、双产物 <code>Package.swift</code>、<code>AppleInternal</code> 默认 trait 与 <code>TestingSupport</code></td><td>默认与 <code>--disable-default-traits</code> 双构型 <code>swift build</code> 均 0 警告通过</td></tr>
-      <tr><td class="numeric">2</td><td>1</td><td><code>IDEKitCore</code> 布局树、泛型状态机 <code>EditorArea&lt;Entry&gt;</code>、历史栈、快照与度量</td><td><code>swift test --filter IDEKitCoreTests.Editor</code> 全绿</td></tr>
-      <tr><td class="numeric">3</td><td>1</td><td><code>IDEKitCore</code> 活动调度、合并版 <code>ToolbarActivityState</code>、<code>NavigatorTextFilter</code>、可插拔排序与 <code>RowText</code></td><td><code>swift test --filter IDEKitCoreTests</code> 全绿（含 <code>tr_TR</code> 子进程测试）</td></tr>
-      <tr><td class="numeric"><strong>C1</strong></td><td>2, 3</td><td>检查点：<code>IDEKitCore</code> 零第三方依赖与零 AppKit 独立性</td><td>核对依赖表为空、无 AppKit 导入且 Core 全套测试通过</td></tr>
-      <tr><td class="numeric">4</td><td>3</td><td><code>TitleToolbarItem</code>、<code>TitleActivityIndicatorView</code>、<code>CollapsibleProgressLayer</code>、<code>NavigationHistoryToolbarItem</code></td><td>溢流、居中、进度环与历史菜单测试全绿</td></tr>
-      <tr><td class="numeric">5</td><td>3</td><td><code>ToolbarActivityView</code>、<code>ActivityProgressRing</code>、<code>ToolbarPopoverPicker</code> 与 <code>PopoverMenuItemCellView</code></td><td>胶囊布局、悬停展宽、选择器与单元格测试全绿</td></tr>
-      <tr><td class="numeric">6</td><td>1</td><td><code>EditorSplitView</code>、<code>AreaSegmentedControl</code>、<code>NavigatorTabViewController</code>、<code>IDENavigationController</code></td><td>含 Metal 离屏残影检测、安全区与容器测试全绿</td></tr>
-      <tr><td class="numeric"><strong>C2</strong></td><td>4, 5, 6</td><td>检查点：<code>AppleInternal</code> 开/关双构型编译与核心视图验收</td><td>默认与 <code>--disable-default-traits</code> 下 <code>swift test</code> 均 0 警告通过</td></tr>
-      <tr><td class="numeric">7</td><td>2, 3, 5</td><td><code>EditorTabBarAdapter</code>、<code>EditorJumpBar*</code>、<code>NavigatorTextFilterFieldAdapter</code>、<code>NavigationPopoverAdapter</code></td><td>全部核心适配器竞态与防环回归测试全绿</td></tr>
-      <tr><td class="numeric">8</td><td>3</td><td><code>Find*</code> 适配器、<code>RowTextStyle</code>、<code>CommonLoadingView</code>、<code>Skeleton</code>、<code>CanvasControlsView</code>、<code>IconTitleTagRowLayout</code></td><td>全部展示与画布辅助测试全绿</td></tr>
-      <tr><td class="numeric">9</td><td>7, 8</td><td>两份使用指南、回归契约维护说明、索引与网页版同步</td><td><code>sync_proposal_styles.py --check</code> 退出码 0</td></tr>
-      <tr><td class="numeric"><strong>C3</strong></td><td>1–9</td><td>检查点：全量双构型测试与静态零泄漏验收</td><td>双构型全量 <code>swift test</code> 0 警告全绿 + 零禁用依赖与 <code>localizedStandardContains</code></td></tr>
+      <tr><td class="numeric">1</td><td>无</td><td>仓库骨架、双产物 <code>Package.swift</code>、<code>AppleInternal</code> 默认 trait 与 <code>TestingSupport</code></td><td><span class="tag tag-added">已完成</span> 双构型 <code>swift test</code> 退出码 0、0 警告（3 项烟雾测试通过）</td></tr>
+      <tr><td class="numeric">2</td><td>1</td><td><code>IDEKitCore</code> 布局树、泛型状态机 <code>EditorArea&lt;Entry&gt;</code>、历史栈、快照与度量</td><td><span class="tag tag-added">已完成</span> <code>IDEKitCoreTests.Editor</code> 7 tests in 2 suites 0 警告通过</td></tr>
+      <tr><td class="numeric">3</td><td>1</td><td><code>IDEKitCore</code> 活动调度、合并版 <code>ToolbarActivityState</code>、<code>NavigatorTextFilter</code>、可插拔排序与 <code>RowText</code></td><td><span class="tag tag-added">已完成</span> <code>IDEKitCoreTests</code> 全绿（含 <code>LC_ALL=tr_TR.UTF-8</code> 与 <code>NaN</code> 回归）</td></tr>
+      <tr><td class="numeric"><strong>C1</strong></td><td>2, 3</td><td>检查点：<code>IDEKitCore</code> 零第三方依赖与零 AppKit 独立性</td><td><span class="tag tag-added">已完成</span> <code>Package.swift</code> 无外部依赖、零 <code>AppKit</code> 导入、Core 全套通过</td></tr>
+      <tr><td class="numeric">4</td><td>3</td><td><code>TitleToolbarItem</code>、<code>TitleActivityIndicatorView</code>、<code>CollapsibleProgressLayer</code>、<code>NavigationHistoryToolbarItem</code></td><td><span class="tag tag-added">已完成</span> 溢流、居中、<code>prefersWholeText</code>、进度环状态机与历史菜单测试全绿</td></tr>
+      <tr><td class="numeric">5</td><td>3</td><td><code>ToolbarActivityView</code>、<code>ActivityProgressRing</code>、<code>ToolbarPopoverPicker</code> 与 <code>PopoverMenuItemCellView</code></td><td><span class="tag tag-added">已完成</span> 胶囊布局、Glass 间距、悬停展宽、选择器与单元格测试全绿</td></tr>
+      <tr><td class="numeric">6</td><td>1</td><td><code>EditorSplitView</code>、<code>AreaSegmentedControl</code>、<code>NavigatorTabViewController</code>、<code>IDENavigationController</code></td><td><span class="tag tag-added">已完成</span> 离屏分割线残影、<code>additionalSafeAreaInsets</code>、默认首项与反选恢复测试全绿</td></tr>
+      <tr><td class="numeric"><strong>C2</strong></td><td>4, 5, 6</td><td>检查点：<code>AppleInternal</code> 开/关双构型编译与核心视图验收</td><td><span class="tag tag-added">已完成</span> 双构型全量 <code>swift test</code> 0 警告通过</td></tr>
+      <tr><td class="numeric">7</td><td>2, 3, 5</td><td><code>EditorTabBarAdapter</code>、<code>EditorJumpBar*</code>、<code>NavigatorTextFilterFieldAdapter</code>、<code>NavigationPopoverAdapter</code></td><td><span class="tag tag-added">已完成</span> 关闭防抢焦、观察者注销、Clear Recents、跨页同步与防双击重开测试全绿</td></tr>
+      <tr><td class="numeric">8</td><td>3</td><td><code>Find*</code> 适配器、<code>RowTextStyle</code>、<code>CommonLoadingView</code>、<code>Skeleton</code>、<code>CanvasControlsView</code>、<code>IconTitleTagRowLayout</code></td><td><span class="tag tag-added">已完成</span> 全部展示、骨架屏、约束无冲突与画布辅助测试全绿</td></tr>
+      <tr><td class="numeric">9</td><td>7, 8</td><td>两份使用指南、回归契约维护说明、已裁决清单、索引与网页版同步</td><td><span class="tag tag-added">已完成</span> 四份文档、索引、<code>README.md</code> 与网页版同步，<code>sync_proposal_styles.py --check</code> 退出码 0</td></tr>
+      <tr><td class="numeric"><strong>C3</strong></td><td>1–9</td><td>检查点：全量双构型测试与静态零泄漏验收</td><td><span class="tag tag-added">已完成</span> 双构型各通过 49 tests in 13 suites（0 警告），静态零禁用依赖与 <code>localizedStandardContains</code></td></tr>
     </tbody>
   </table>
   </div>
@@ -608,7 +617,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li><strong>默认构型（<code>AppleInternal</code> 开）</strong>：<code>USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit</code> → 退出码 <code>0</code>，0 警告，<strong>49 tests in 13 suites passed</strong>（<code>TestingSupportTests</code> 2/1，<code>IDEKitTests</code> 31/6，<code>IDEKitCoreTests</code> 16/6）。</li>
+    <li><strong>公开构型（<code>--disable-default-traits</code>，<code>AppleInternal</code> 关）</strong>：<code>USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public</code> → 退出码 <code>0</code>，0 警告，<strong>49 tests in 13 suites passed</strong>。</li>
+    <li><strong>土耳其语 Locale 回归</strong>：<code>LC_ALL=tr_TR.UTF-8 LANG=tr_TR.UTF-8</code> 下 <code>IDEKitCoreTests.NavigatorTextFilterAndRankingTests</code> → 退出码 <code>0</code>，全部通过。</li>
+    <li><strong>静态隔离检查</strong>：<code>IDEKitCore</code> 零外部依赖、零 <code>AppKit</code>；全仓 <code>Sources/</code> 零 <code>RxSwift</code>、<code>CocoaCoordinator</code>、<code>SnapKit</code>、<code>SFSymbols</code>、<code>Ifrit</code>、<code>FuzzySearch</code>、<code>SourceEditor</code> 与 <code>localizedStandardContains</code>。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -623,7 +637,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>5 条，最近一条：Accepted（2026-12-22）</summary>
+    <summary>7 条，最近一条：第 1 轮自审修复与裁决（2026-12-22）</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -633,7 +647,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-22</td><td>可选工序选定</td><td>用了「带验收」，没用「独立方案对比」、「做小实验」。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>核心架构拍板</td><td>采用泛型编辑区状态机、零第三方依赖可插拔过滤匹配、默认开启的 <code>AppleInternal</code> trait 与首版完整套件。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>排除重复组件</td><td>排除已由 <code>SourceEditorExtensionsCore</code> 落地的 OKLCH 调暗及 <code>AppKitPlus</code> 已覆盖的底板/裁剪视图。</td></tr>
-                  <tr><td class="numeric">2026-12-22</td><td>Accepted</td><td>用户批准提案，初始化 <code>IDEKit</code> 仓库并开始按步实现。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>Accepted</td><td>用户批准提案，初始化 <code>IDEKit</code> 仓库并开始按步实现。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>泛型适配器内部代理与 <code>FilterFieldStateObservation</code></td><td>泛型适配器改用内部非泛型 <code>@MainActor NSObject</code> 代理；<code>FilterFieldStateStoring</code> 观察返回值改为自取消 <code>FilterFieldStateObservation</code> 避免泄漏。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>第 1 轮自审修复与裁决</td><td>修复 <code>NaN</code> 钳位、骨架屏快速切换、首项选中与 <code>autosaveName</code>、旋转状态机、高图标约束、栈缩减重建与 Glass 间距，补齐回归测试；保留 Xcode 27 不确定态隐藏计数徽标并记入 <code>ReviewDecisions.md</code>。</td></tr>
         </tbody>
       </table>
       </div>

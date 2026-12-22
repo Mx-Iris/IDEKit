@@ -35,7 +35,9 @@ public final class CanvasControlsView: NSView {
     }
 
     public static func zoomLevelText(for magnification: CGFloat) -> String {
-        "\(Int((magnification * 100).rounded()))%"
+        guard magnification.isFinite else { return "0%" }
+        let clampedPercentage = min(max(magnification * 100, 0), 10_000_000).rounded()
+        return "\(Int(clampedPercentage))%"
     }
 
     private static let buttonSide: CGFloat = 26

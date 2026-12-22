@@ -103,6 +103,10 @@ public final class SkeletonPlaceholderView: NSView {
         var previousRowView: NSView?
 
         for (rowIndex, row) in rows.enumerated() {
+            let barsHeight = row.bars.reduce(0) { $0 + $1.height }
+                + Metrics.spacingBetweenBars * CGFloat(max(row.bars.count - 1, 0))
+            let expectedRowHeight = max(row.iconLength ?? 0, barsHeight)
+
             let rowView = NSView()
             rowView.translatesAutoresizingMaskIntoConstraints = false
             addSubview(rowView)
@@ -110,6 +114,7 @@ public final class SkeletonPlaceholderView: NSView {
             var rowConstraints: [NSLayoutConstraint] = [
                 rowView.leadingAnchor.constraint(equalTo: leadingAnchor),
                 rowView.trailingAnchor.constraint(equalTo: trailingAnchor),
+                rowView.heightAnchor.constraint(equalToConstant: expectedRowHeight),
             ]
             if let previousRowView {
                 let minimumSpacingConstraint = rowView.topAnchor.constraint(greaterThanOrEqualTo: previousRowView.bottomAnchor)
@@ -148,51 +153,68 @@ public final class SkeletonPlaceholderView: NSView {
                 leadingBarAnchorView = iconView
             }
 
-            var previousBarView: NSView?
+            if !row.bars.isEmpty {
+                let barsContainerView = NSView()
+                barsContainerView.translatesAutoresizingMaskIntoConstraints = false
+                rowView.addSubview(barsContainerView)
 
-            for (barIndex, bar) in row.bars.enumerated() {
-                let barView = PlaceholderShapeView()
-                barView.translatesAutoresizingMaskIntoConstraints = false
-                barView.cornerRadius = min(Metrics.barCornerRadius, bar.height / 2)
-                rowView.addSubview(barView)
-
-                var barConstraints: [NSLayoutConstraint] = [
-                    barView.heightAnchor.constraint(equalToConstant: bar.height),
-                    barView.trailingAnchor.constraint(lessThanOrEqualTo: rowView.trailingAnchor),
+                var containerConstraints: [NSLayoutConstraint] = [
+                    barsContainerView.trailingAnchor.constraint(equalTo: rowView.trailingAnchor),
+                    barsContainerView.centerYAnchor.constraint(equalTo: rowView.centerYAnchor),
+                    barsContainerView.topAnchor.constraint(greaterThanOrEqualTo: rowView.topAnchor),
+                    barsContainerView.bottomAnchor.constraint(lessThanOrEqualTo: rowView.bottomAnchor),
                 ]
                 if let leadingBarAnchorView {
-                    barConstraints.append(
-                        barView.leadingAnchor.constraint(
+                    containerConstraints.append(
+                        barsContainerView.leadingAnchor.constraint(
                             equalTo: leadingBarAnchorView.trailingAnchor,
                             constant: Metrics.spacingAfterIcon
                         )
                     )
                 } else {
-                    barConstraints.append(barView.leadingAnchor.constraint(equalTo: rowView.leadingAnchor, constant: row.leadingInset))
-                }
-                if let previousBarView {
-                    barConstraints.append(
-                        barView.topAnchor.constraint(
-                            equalTo: previousBarView.bottomAnchor,
-                            constant: Metrics.spacingBetweenBars
-                        )
+                    containerConstraints.append(
+                        barsContainerView.leadingAnchor.constraint(equalTo: rowView.leadingAnchor, constant: row.leadingInset)
                     )
-                } else {
-                    barConstraints.append(barView.topAnchor.constraint(equalTo: rowView.topAnchor))
                 }
-                if barIndex == row.bars.count - 1 {
-                    barConstraints.append(barView.bottomAnchor.constraint(equalTo: rowView.bottomAnchor))
+                NSLayoutConstraint.activate(containerConstraints)
+
+                var previousBarView: NSView?
+
+                for (barIndex, bar) in row.bars.enumerated() {
+                    let barView = PlaceholderShapeView()
+                    barView.translatesAutoresizingMaskIntoConstraints = false
+                    barView.cornerRadius = min(Metrics.barCornerRadius, bar.height / 2)
+                    barsContainerView.addSubview(barView)
+
+                    var barConstraints: [NSLayoutConstraint] = [
+                        barView.leadingAnchor.constraint(equalTo: barsContainerView.leadingAnchor),
+                        barView.heightAnchor.constraint(equalToConstant: bar.height),
+                        barView.trailingAnchor.constraint(lessThanOrEqualTo: barsContainerView.trailingAnchor),
+                    ]
+                    if let previousBarView {
+                        barConstraints.append(
+                            barView.topAnchor.constraint(
+                                equalTo: previousBarView.bottomAnchor,
+                                constant: Metrics.spacingBetweenBars
+                            )
+                        )
+                    } else {
+                        barConstraints.append(barView.topAnchor.constraint(equalTo: barsContainerView.topAnchor))
+                    }
+                    if barIndex == row.bars.count - 1 {
+                        barConstraints.append(barView.bottomAnchor.constraint(equalTo: barsContainerView.bottomAnchor))
+                    }
+                    switch bar.width {
+                    case .fraction(let fraction):
+                        let widthConstraint = barView.widthAnchor.constraint(equalTo: widthAnchor, multiplier: fraction)
+                        widthConstraint.priority = .defaultHigh
+                        barConstraints.append(widthConstraint)
+                    case .points(let points):
+                        barConstraints.append(barView.widthAnchor.constraint(equalToConstant: points))
+                    }
+                    NSLayoutConstraint.activate(barConstraints)
+                    previousBarView = barView
                 }
-                switch bar.width {
-                case .fraction(let fraction):
-                    let widthConstraint = barView.widthAnchor.constraint(equalTo: widthAnchor, multiplier: fraction)
-                    widthConstraint.priority = .defaultHigh
-                    barConstraints.append(widthConstraint)
-                case .points(let points):
-                    barConstraints.append(barView.widthAnchor.constraint(equalToConstant: points))
-                }
-                NSLayoutConstraint.activate(barConstraints)
-                previousBarView = barView
             }
 
             previousRowView = rowView

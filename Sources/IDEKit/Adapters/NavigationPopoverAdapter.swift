@@ -111,6 +111,7 @@ public final class NavigationPopoverAdapter<ItemIdentifier: Hashable & Sendable>
     /// Groups built for each pushed level, identified by their item identifiers.
     private var levelGroupsHistory: [[ItemGroup]] = []
     private var lastCloseEventTimestamp: TimeInterval?
+    package var currentEventTimestamp: () -> TimeInterval? = { NSApp?.currentEvent?.timestamp }
 
     public init() {
         delegateProxy.didSelectItem = { [weak self] controller, item in
@@ -136,7 +137,7 @@ public final class NavigationPopoverAdapter<ItemIdentifier: Hashable & Sendable>
             popoverController.closePopover()
             return
         }
-        if let currentEvent = NSApp?.currentEvent, currentEvent.timestamp == lastCloseEventTimestamp {
+        if let timestamp = currentEventTimestamp(), timestamp == lastCloseEventTimestamp {
             return
         }
         let controller = makePopoverController()
@@ -264,7 +265,7 @@ public final class NavigationPopoverAdapter<ItemIdentifier: Hashable & Sendable>
         guard controller === popoverController else { return }
         presentingPicker?.isShowingPopover = false
         presentingPicker = nil
-        lastCloseEventTimestamp = NSApp?.currentEvent?.timestamp
+        lastCloseEventTimestamp = currentEventTimestamp()
         guard let item, let descriptor = rowsByItem[ObjectIdentifier(item)] else { return }
         switch descriptor {
         case .item(let identifier, nil):

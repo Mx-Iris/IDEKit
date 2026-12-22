@@ -13,11 +13,13 @@
 - `@objc compressedMinSize` 必须包含 `NSToolbarItemViewer` 两侧各 4 pt 内边距（`+ 8 pt`）且 `height = 0`。
 - 悬停展示活动副标题时，最大宽度按 20 pt 向上取整且在同一 `reportIdentifier` 内单调不减，防止每秒跳动的文本晃动鼠标下的容器边缘。
 
-## 2. `TitleActivityIndicatorView` 混合层级
+## 2. `TitleActivityIndicatorView` 混合层级与进度计数契约
 
 - 视图根 layer 与 `ringContainerLayer` 必须保持 `allowsGroupOpacity = false`：非 key 窗口半透明时需逐层淡化，避免轨道与空 group backdrop 混合变黑。
 - `trackLayer` 必须直接挂在 `view.layer` 下，禁止移入 `ringContainerLayer`。
 - 开启 `AppleInternal` 时使用 `NSAppearance.box.vibrancyCompositingFilter`（`"plusL"` / `"plusD"`）；关闭时置 `nil`。
+- 计数徽标遵循 Xcode 27 `IDEActivityWindowTitleView`（`countBadge`）行为：仅在 `activityCount >= 2` 且进度为确定值 `< 1` 时显示，不确定进度与完成态均隐藏。
+- 不确定旋转计时链使用 `rotationGeneration` 代际校验，保证无动画切入/切出与 0.25 s 内快速往返不会冻结、错转或倍速叠加。
 
 ## 3. `ToolbarActivityView` 低版本背景与选择器防抖
 
@@ -43,3 +45,4 @@
 - **`NavigatorTextFilter` / `NavigationPopoverAdapter`**：一律用显式 `String.CompareOptions` 匹配，严禁调用 `localizedStandardContains`（土耳其语 `tr_TR` 下 `uiview` 无法匹配 `UIView`）。
 - **`NavigationPopoverAdapter`**：记录 `lastCloseEventTimestamp`，拦截点击选择器关闭弹出层瞬间被同一事件再次打开。
 - **`CommonLoadingView`**：初始 `isHidden = true` 防吞点击；`updateLayer()` 仅在目标值变化时写 `backgroundEffectView.isHidden` 与 `progressIndicator.appearance` 防 display pass 死循环。
+- **`NSView+Skeleton` 与 `SkeletonPlaceholderView`**：`NSView+Skeleton` 仅在无已保存状态时快照 `NSTextView` 的编辑/选择/文字色，防止 0.25 s 淡出期间再次 `showSkeleton()` 永久覆盖原属性；`SkeletonPlaceholderView` 用显式行高 `max(iconLength ?? 0, barsHeight)` 与垂直居中的 `barsContainerView` 避免高图标配矮条纹的 Auto Layout 冲突。

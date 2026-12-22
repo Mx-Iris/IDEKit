@@ -45,7 +45,7 @@ struct EditorStep: EditorNavigationEntry {
 
 ## 3. 过滤字段与多级弹出菜单适配器
 
-- **`NavigatorTextFilterFieldAdapter`**：默认使用 `UserDefaultsFilterFieldStateStore.shared` 持久化并跨页同步最近过滤历史；过滤代码文本行（如 Find 结果）时传 `endsTokensAtCommas: false`。测试中可注入内存替身实现 `FilterFieldStateStoring`。
+- **`NavigatorTextFilterFieldAdapter`**：默认使用 `UserDefaultsFilterFieldStateStore.shared` 持久化并跨页同步最近过滤历史；过滤代码文本行（如 Find 结果）时传 `endsTokensAtCommas: false`。自定义 `FilterFieldStateStoring` 的 `observeExternalStateChanges` 返回自取消的 `FilterFieldStateObservation`（可直接用 `init(notificationCenter:observer:)` 包装），确保适配器析构时从正确的中心精准注销。测试中可注入内存替身。
 - **`NavigationPopoverAdapter<ItemIdentifier>`**：接收纯值类型 `NavigationPopoverContent<ItemIdentifier>`，点击带 `submenu` 的条目自动执行 push 导航，关闭选中叶子项后经 `onSelectItem` / `onSelectFooterItem` 回调。
 - **`FindModePathControlAdapter` / `FindQueryFieldMenuAdapter`**：分别绑定查找模式路径树与 `NSFindPatternSearchField` 最近查询/模式插入菜单。
 - **`RxSwift` 宿主接入**：在宿主 App 侧只需把闭包回调转发到 `PublishRelay.accept(_:)`，即可保持现有 ViewModel 不变。

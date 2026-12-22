@@ -6,3 +6,4 @@
   - [`Guides/ToolbarActivityAndNavigation.md`](Guides/ToolbarActivityAndNavigation.md) — 活动汇报调度、工具栏标题环、活动胶囊与导航器容器装配
 - **内部实现说明**：
   - [`Internal/AppKitRegressionContracts.md`](Internal/AppKitRegressionContracts.md) — macOS 15–27 与 `AppKitPlus` 关键回归红线与维护守则
+  - [`Internal/ReviewDecisions.md`](Internal/ReviewDecisions.md) — 历轮代码审查的已裁决清单（已修 / 不修 / 误报）

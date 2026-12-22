@@ -359,7 +359,7 @@ public final class ToolbarActivityView: NSControl {
         hasCompletedInitialLayout = true
 
         guard !leadingPicker.isShowingPopover else { return }
-        let room = textFrame.minX - Self.textInset
+        let room = max(0, textFrame.minX - Self.textInset - metrics.leadingPickerLeadingInset)
         let wantedWidth = leadingPicker.wantedWidth
         if room < wantedWidth {
             clampedLeadingPickerWidth = min(room, clampedLeadingPickerWidth ?? .greatestFiniteMagnitude)

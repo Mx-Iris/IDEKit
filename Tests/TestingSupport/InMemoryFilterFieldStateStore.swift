@@ -9,6 +9,7 @@ package final class InMemoryFilterFieldStateStore: FilterFieldStateStoring {
 
     private var statesByGroup: [String: Data] = [:]
     private let notificationCenter = NotificationCenter()
+    package private(set) var deliveredNotificationCount = 0
 
     package init() {}
 
@@ -28,18 +29,20 @@ package final class InMemoryFilterFieldStateStore: FilterFieldStateStoring {
     package func observeExternalStateChanges(
         forGroup groupIdentifier: String,
         handler: @escaping @MainActor () -> Void
-    ) -> NSObjectProtocol {
-        notificationCenter.addObserver(
+    ) -> FilterFieldStateObservation {
+        let observer = notificationCenter.addObserver(
             forName: Self.didChangeNotification,
             object: self,
             queue: .main
-        ) { notification in
+        ) { [weak self] notification in
             guard let changedGroup = notification.userInfo?[Self.groupKey] as? String,
                   changedGroup == groupIdentifier
             else { return }
             MainActor.assumeIsolated {
+                self?.deliveredNotificationCount += 1
                 handler()
             }
         }
+        return FilterFieldStateObservation(notificationCenter: notificationCenter, observer: observer)
     }
 }

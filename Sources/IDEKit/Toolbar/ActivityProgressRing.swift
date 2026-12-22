@@ -117,7 +117,8 @@ public final class ActivityProgressRing: LayerBackedView {
             }
             startRotating()
         case .determinate(let percent):
-            let strokeEnd = min(max(percent, 0), 100) / 100
+            let clampedPercent = percent.isNaN ? 0 : min(max(percent, 0), 100)
+            let strokeEnd = clampedPercent / 100
             if case .indeterminate = oldValue {
                 stopRotating()
                 arcLayer.removeAllAnimations()

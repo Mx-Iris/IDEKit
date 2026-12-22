@@ -20,7 +20,7 @@ private final class SamplePathItem: NSObject, NSPopUpPathItem {
     var isLeaf: Bool { children.isEmpty }
 }
 
-@Suite("Core AppKitPlus Closure Adapters")
+@Suite("Core AppKitPlus Closure Adapters", .serialized)
 struct CoreAdaptersTests {
     @MainActor
     @Test("EditorTabBarAdapter preserves item identity, suppresses post-close selection, and restores rejected close")
@@ -162,6 +162,75 @@ struct CoreAdaptersTests {
     }
 
     @MainActor
+    @Test("NavigatorTextFilterFieldAdapter unregisters store observer on deinit, syncs live empty siblings, and saves Clear Recents")
+    func navigatorTextFilterFieldAdapterObserverCleanupAndLiveSync() throws {
+        let store = InMemoryFilterFieldStateStore()
+
+        // Create and immediately release an adapter; its store observer must be unregistered.
+        weak var weakEphemeralAdapter: NavigatorTextFilterFieldAdapter?
+        autoreleasepool {
+            let ephemeralField = NSFilterTokenField()
+            let ephemeralAdapter = NavigatorTextFilterFieldAdapter(
+                filterField: ephemeralField,
+                recentFiltersGroupIdentifier: "cleanup-group",
+                stateStore: store
+            )
+            weakEphemeralAdapter = ephemeralAdapter
+            _ = ephemeralAdapter
+        }
+        #expect(weakEphemeralAdapter == nil)
+        store.setFilterFieldState(Data([0x01]), forGroup: "cleanup-group")
+        #expect(store.deliveredNotificationCount == 0)
+
+        // UserDefaultsFilterFieldStateStore must also stop delivering after adapter deallocation.
+        let suiteName = "IDEKit.Test.FilterStore.\(UUID().uuidString)"
+        let isolatedDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { isolatedDefaults.removePersistentDomain(forName: suiteName) }
+        let userDefaultsStore = UserDefaultsFilterFieldStateStore(userDefaults: isolatedDefaults)
+        weak var weakUserDefaultsAdapter: NavigatorTextFilterFieldAdapter?
+        autoreleasepool {
+            let ephemeralField = NSFilterTokenField()
+            let ephemeralAdapter = NavigatorTextFilterFieldAdapter(
+                filterField: ephemeralField,
+                recentFiltersGroupIdentifier: "defaults-cleanup",
+                stateStore: userDefaultsStore
+            )
+            weakUserDefaultsAdapter = ephemeralAdapter
+            _ = ephemeralAdapter
+        }
+        #expect(weakUserDefaultsAdapter == nil)
+        userDefaultsStore.setFilterFieldState(Data([0x02]), forGroup: "defaults-cleanup")
+        #expect(userDefaultsStore.deliveredNotificationCount == 0)
+
+        // Two live empty adapters in the same group: saving in adapterA updates adapterB without adding active tokens.
+        let firstField = NSFilterTokenField()
+        let secondField = NSFilterTokenField()
+        let firstAdapter = NavigatorTextFilterFieldAdapter(
+            filterField: firstField,
+            recentFiltersGroupIdentifier: "shared-group",
+            stateStore: store
+        )
+        let secondAdapter = NavigatorTextFilterFieldAdapter(
+            filterField: secondField,
+            recentFiltersGroupIdentifier: "shared-group",
+            stateStore: store
+        )
+
+        let token = try #require(firstAdapter.filterTokenField(firstField, tokensFor: "NSObject")?.first)
+        firstField.filterTokens = [token]
+        firstAdapter.filterTokenFieldDidChangeFilter(firstField)
+        #expect(store.deliveredNotificationCount >= 1)
+        #expect(secondAdapter.currentFilter.terms.isEmpty)
+
+        // Posting NSMenu.didSendActionNotification triggers saveState (Clear Recents contract).
+        let previousEncodedState = store.filterFieldState(forGroup: "shared-group")
+        firstField.filterTokens = []
+        NotificationCenter.default.post(name: NSMenu.didSendActionNotification, object: nil)
+        #expect(store.filterFieldState(forGroup: "shared-group") != previousEncodedState)
+        _ = secondAdapter
+    }
+
+    @MainActor
     @Test("NavigationPopoverAdapter filters locale-independently, caps width at 366, and pushes submenus")
     func navigationPopoverAdapterContracts() throws {
         let adapter = NavigationPopoverAdapter<String>()
@@ -214,7 +283,26 @@ struct CoreAdaptersTests {
         // Selecting a leaf item reports via callback on close.
         var chosenItems: [String] = []
         adapter.onSelectItem = { chosenItems.append($0) }
+        var simulatedTimestamp: TimeInterval = 42.5
+        adapter.currentEventTimestamp = { simulatedTimestamp }
         delegate.navigationPopoverController?(controller, didCloseWithSelectedItem: uiViewItem)
         #expect(chosenItems == ["uiview"])
+
+        // Reopening during the same mouse event timestamp that closed the popover must be ignored.
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200))
+        defer { host.tearDown() }
+        let picker = ToolbarPopoverPicker(style: .toolbar, accessibilityLabel: "Target")
+        picker.title = "UIView"
+        picker.frame = NSRect(x: 20, y: 20, width: 120, height: 28)
+        host.host(picker)
+
+        adapter.showPopover(from: picker)
+        #expect(!picker.isShowingPopover)
+
+        // Once the event timestamp advances, showPopover presents normally.
+        simulatedTimestamp = 43.0
+        adapter.showPopover(from: picker)
+        #expect(picker.isShowingPopover)
+        adapter.closePopover()
     }
 }

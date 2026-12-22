@@ -55,19 +55,21 @@ struct ActivitySchedulingTests {
                 ActivityWorkItem(identifier: "Old", state: .succeeded),
                 ActivityWorkItem(identifier: "A", state: .running(fractionCompleted: 0.5)),
                 ActivityWorkItem(identifier: "B", state: .waiting, isUserRequested: true),
+                ActivityWorkItem(identifier: "C", state: .running(fractionCompleted: 0.25)),
             ],
             now: baseDate
         )
         #expect(startResult == nil)
         let activeReport = try #require(tracker.currentReport)
-        #expect(activeReport.totalCount == 2)
+        #expect(activeReport.totalCount == 3)
         #expect(activeReport.finishedCount == 0)
         #expect(activeReport.isUserRequested)
         #expect(activeReport.fractionCompleted == 0.25)
         #expect(!tracker.isInCurrentRun("Old"))
         #expect(tracker.isInCurrentRun("A"))
+        #expect(tracker.isInCurrentRun("C"))
 
-        // Vanishing item B is marked ended (done, does not affect outcome); A fails -> .failed wins over .cancelled.
+        // Vanishing item B becomes .ended; A fails while active participant C cancels -> .failed wins over .cancelled.
         let finishResult = tracker.update(
             items: [
                 ActivityWorkItem(identifier: "A", state: .failed),
@@ -77,10 +79,54 @@ struct ActivitySchedulingTests {
         )
         let completedReport = try #require(finishResult)
         #expect(completedReport.completion?.outcome == .failed)
-        #expect(completedReport.totalCount == 2)
-        #expect(completedReport.finishedCount == 2)
+        #expect(completedReport.totalCount == 3)
+        #expect(completedReport.finishedCount == 3)
         #expect(completedReport.fractionCompleted == 1)
         #expect(tracker.currentReport == nil)
+
+        // Second run verifies .cancelled wins over .succeeded.
+        _ = tracker.update(
+            items: [
+                ActivityWorkItem(identifier: "D", state: .running(fractionCompleted: 0.5)),
+                ActivityWorkItem(identifier: "E", state: .waiting),
+            ],
+            now: baseDate.addingTimeInterval(10)
+        )
+        let cancelledResult = tracker.update(
+            items: [
+                ActivityWorkItem(identifier: "D", state: .succeeded),
+                ActivityWorkItem(identifier: "E", state: .cancelled),
+            ],
+            now: baseDate.addingTimeInterval(12)
+        )
+        let cancelledRun = try #require(cancelledResult)
+        #expect(cancelledRun.completion?.outcome == .cancelled)
+    }
+
+    @Test("Activity work item fraction and tracker sanitize NaN and infinite progress safely")
+    func activityProgressSanitizesNonFiniteValues() throws {
+        #expect(ActivityWorkItem.State.running(fractionCompleted: .nan).fractionCompleted == 0)
+        #expect(ActivityWorkItem.State.running(fractionCompleted: -.infinity).fractionCompleted == 0)
+        #expect(ActivityWorkItem.State.running(fractionCompleted: .infinity).fractionCompleted == 1)
+
+        var tracker = ActivityRunTracker<SampleActivityCategory>(kind: .indexing)
+        let now = Date(timeIntervalSinceReferenceDate: 1_500)
+        _ = tracker.update(
+            items: [
+                ActivityWorkItem(identifier: "NaNItem", state: .running(fractionCompleted: .nan)),
+                ActivityWorkItem(identifier: "HalfItem", state: .running(fractionCompleted: 0.5)),
+            ],
+            now: now
+        )
+        let report = try #require(tracker.currentReport)
+        #expect(report.fractionCompleted == 0.25)
+
+        // ActivityTextFormatting.percent(of:) must never trap on NaN or infinities.
+        #expect(ActivityTextFormatting.percent(of: .nan) == 0)
+        #expect(ActivityTextFormatting.percent(of: -.infinity) == 0)
+        #expect(ActivityTextFormatting.percent(of: .infinity) == 100)
+        #expect(ActivityTextFormatting.percent(of: -0.25) == 0)
+        #expect(ActivityTextFormatting.percent(of: 1.75) == 100)
     }
 
     @Test("ActivityReportSelector enforces 4s background delay, 3s dwell, and user-requested priority")

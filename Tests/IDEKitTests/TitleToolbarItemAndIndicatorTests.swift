@@ -8,9 +8,9 @@ private final class ToolbarTestDelegate: NSObject, NSToolbarDelegate {
     let itemsByIdentifier: [NSToolbarItem.Identifier: NSToolbarItem]
     let orderedIdentifiers: [NSToolbarItem.Identifier]
 
-    init(items: [NSToolbarItem]) {
+    init(items: [NSToolbarItem], orderedIdentifiers: [NSToolbarItem.Identifier]? = nil) {
         self.itemsByIdentifier = Dictionary(uniqueKeysWithValues: items.map { ($0.itemIdentifier, $0) })
-        self.orderedIdentifiers = items.map(\.itemIdentifier)
+        self.orderedIdentifiers = orderedIdentifiers ?? items.map(\.itemIdentifier)
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -30,7 +30,7 @@ private final class ToolbarTestDelegate: NSObject, NSToolbarDelegate {
     }
 }
 
-@Suite("TitleToolbarItem, TitleActivityIndicatorView, and NavigationHistoryToolbarItem")
+@Suite("TitleToolbarItem, TitleActivityIndicatorView, and NavigationHistoryToolbarItem", .serialized)
 struct TitleToolbarItemAndIndicatorTests {
     @MainActor
     @Test("TitleToolbarItem preserves layout priorities, compressedMinSize padding, and hover width ratchet")
@@ -108,6 +108,124 @@ struct TitleToolbarItemAndIndicatorTests {
 
         let visibleIdentifiers = toolbar.visibleItems?.map(\.itemIdentifier) ?? []
         #expect(visibleIdentifiers.contains(trailingItem.itemIdentifier))
+    }
+
+    @MainActor
+    @Test("TitleToolbarItem preserves centered item alignment and prefersWholeText overflows trailing item first")
+    func titleToolbarItemCenteredAlignmentAndPrefersWholeText() throws {
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 640, height: 300))
+        defer { host.tearDown() }
+        host.window.titleVisibility = .hidden
+        host.window.toolbarStyle = .unified
+
+        let titleItem = TitleToolbarItem(
+            itemIdentifier: NSToolbarItem.Identifier("IDEKit.Title"),
+            showsActivity: false
+        )
+        titleItem.displayTitle = "Short"
+
+        let centerItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("IDEKit.Center"))
+        centerItem.label = "Center"
+        let centerButton = NSButton(title: "Target", target: nil, action: nil)
+        centerItem.view = centerButton
+
+        let trailingItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("IDEKit.Trailing"))
+        trailingItem.label = "Trailing"
+        trailingItem.view = NSButton(title: "Action", target: nil, action: nil)
+
+        let delegate = ToolbarTestDelegate(
+            items: [titleItem, centerItem, trailingItem],
+            orderedIdentifiers: [
+                titleItem.itemIdentifier,
+                .flexibleSpace,
+                centerItem.itemIdentifier,
+                .flexibleSpace,
+                trailingItem.itemIdentifier,
+            ]
+        )
+        let toolbar = NSToolbar(identifier: "IDEKit.TitleCenteredTest")
+        toolbar.delegate = delegate
+        toolbar.displayMode = .iconOnly
+        toolbar.centeredItemIdentifiers = [centerItem.itemIdentifier]
+        host.window.toolbar = toolbar
+        host.layout()
+
+        let shortCenterMidX = centerButton.convert(centerButton.bounds, to: nil).midX
+
+        // Extending title beyond the window width with prefersWholeText = false must NOT shift the centered item.
+        titleItem.displayTitle = String(repeating: "LongDocumentName", count: 10)
+        host.layout()
+        let longCenterMidX = centerButton.convert(centerButton.bounds, to: nil).midX
+        #expect(abs(longCenterMidX - shortCenterMidX) <= 1.5)
+
+        // Enabling prefersWholeText activates wholeTextWidthConstraint at priority 300 (> 200),
+        // keeping the title wider and pushing overflowable trailing items into overflow before compressing.
+        #expect(!titleItem.wholeTextWidthConstraint.isActive)
+        titleItem.prefersWholeText = true
+        host.layout()
+        #expect(titleItem.wholeTextWidthConstraint.isActive)
+        #expect(titleItem.wholeTextWidthConstraint.priority == TitleToolbarItem.wholeTextPriority)
+        let visibleAfterWholeText = toolbar.visibleItems?.map(\.itemIdentifier) ?? []
+        #expect(!visibleAfterWholeText.contains(trailingItem.itemIdentifier))
+    }
+
+    @MainActor
+    @Test("TitleActivityIndicatorView starts indeterminate rotation non-animated, stops cleanly, avoids duplicate timers, and dims in non-key window")
+    func titleActivityIndicatorIndeterminateAndNonKeyContracts() async throws {
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 200, height: 120))
+        defer { host.tearDown() }
+
+        let indicator = TitleActivityIndicatorView()
+        host.host(indicator)
+        // Offscreen TestWindowHost window is not key, so indicator must dim to 0.5 opacity.
+        #expect(!indicator.isInKeyWindow)
+        #expect(indicator.alphaValue == 0.5)
+
+        let indeterminateState = ToolbarActivityState(
+            reportIdentifier: UUID(),
+            isCompleted: false,
+            segments: [ActivityTextSegment("Loading", priority: 1)],
+            progress: .indeterminate,
+            activityCount: 3
+        )
+        // Non-animated / initial indeterminate transition must start rotating immediately.
+        // Per Xcode 27 IDEActivityWindowTitleView contract, count badge stays hidden while indeterminate.
+        indicator.apply(indeterminateState, animated: false)
+        #expect(indicator.trackLayer.opacity == 1)
+        #expect(indicator.iconLayer.opacity == 0)
+        #expect(indicator.countLabel.isHidden)
+        #expect(indicator.isRotatingIndeterminately)
+        #expect(indicator.indeterminateStepCount == 1)
+
+        // Non-animated transition back to determinate must stop indeterminate rotation and show count badge.
+        let determinateState = ToolbarActivityState(
+            reportIdentifier: UUID(),
+            isCompleted: false,
+            segments: [ActivityTextSegment("Indexing", priority: 1)],
+            progress: .determinate(percent: 50),
+            activityCount: 3
+        )
+        indicator.apply(determinateState, animated: false)
+        #expect(!indicator.countLabel.isHidden)
+        #expect(indicator.countLabel.stringValue == "3")
+        #expect(!indicator.isRotatingIndeterminately)
+
+        let stepCountAfterStop = indicator.indeterminateStepCount
+        try await Task.sleep(for: .milliseconds(320))
+        #expect(indicator.indeterminateStepCount == stepCountAfterStop)
+
+        // Rapid indeterminate -> determinate -> indeterminate within one 0.25s step must cancel the
+        // older rotation chain instead of running two chains at double speed.
+        indicator.apply(indeterminateState, animated: true)
+        indicator.apply(determinateState, animated: true)
+        indicator.apply(indeterminateState, animated: true)
+        let stepsRightAfterToggle = indicator.indeterminateStepCount
+        try await Task.sleep(for: .milliseconds(320))
+        // Exactly one 0.25s interval elapsed -> at most 1 additional step (2 would indicate duplicate chain).
+        #expect(indicator.indeterminateStepCount == stepsRightAfterToggle + 1)
+
+        // Stop rotation before test ends.
+        indicator.apply(determinateState, animated: false)
     }
 
     @MainActor

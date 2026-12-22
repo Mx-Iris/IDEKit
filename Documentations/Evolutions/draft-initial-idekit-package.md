@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: `UIFoundation` [`0054`](file:///Volumes/Repositories/Private/Personal/Library/Multi/UIFoundation/Documentations/Evolutions/0054-reusable-appkit-widgets-and-scroll-pocket-layout.md)、`SourceEditorExtensions` [`0001`](file:///Volumes/Repositories/Private/Personal/Library/macOS/SourceEditorExtensions/Documentations/Evolutions/0001-initial-source-editor-extensions-package.md)
 - **实现分支 / PR**: `feature/initial-idekit-package`
-- **配套文档**: [`EditorAreaAndAdapters.md`](../Guides/EditorAreaAndAdapters.md)、[`ToolbarActivityAndNavigation.md`](../Guides/ToolbarActivityAndNavigation.md)、[`AppKitRegressionContracts.md`](../Internal/AppKitRegressionContracts.md)
+- **配套文档**: [`EditorAreaAndAdapters.md`](../Guides/EditorAreaAndAdapters.md)、[`ToolbarActivityAndNavigation.md`](../Guides/ToolbarActivityAndNavigation.md)、[`AppKitRegressionContracts.md`](../Internal/AppKitRegressionContracts.md)、[`ReviewDecisions.md`](../Internal/ReviewDecisions.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -482,9 +482,11 @@ public enum OpenQuicklyRanking {
 
 ### 3. `IDEKit` 脱 Rx 适配器与容器公开接口摘要
 
+泛型适配器（`EditorTabBarAdapter`、`EditorJumpBarAdapter`、`NavigationPopoverAdapter`、`FindModePathControlAdapter`、`FindQueryFieldMenuAdapter`）因 Swift 不允许泛型类直接声明 `@objc` 代理方法，统一通过内部非泛型 `@MainActor NSObject` 代理对象对接 `AppKitPlus` 协议（`AppKitPlus` 已标注 `NS_SWIFT_UI_ACTOR`）。
+
 ```swift
 @MainActor
-public final class EditorTabBarAdapter<TabIdentifier: Hashable & Sendable, Icon: Hashable & Sendable>: NSObject, @preconcurrency NSTabBarDelegate {
+public final class EditorTabBarAdapter<TabIdentifier: Hashable & Sendable, Icon: Hashable & Sendable> {
     public var onSelectTab: ((TabIdentifier) -> Void)?
     public var onCloseTab: ((TabIdentifier) -> Void)?
     public var onReorderTabs: (([TabIdentifier]) -> Void)?
@@ -494,7 +496,7 @@ public final class EditorTabBarAdapter<TabIdentifier: Hashable & Sendable, Icon:
 }
 
 @MainActor
-public final class EditorJumpBarAdapter<Item: NSPopUpPathItem>: NSObject, @preconcurrency NSPopUpPathControlDelegate {
+public final class EditorJumpBarAdapter<Item: NSPopUpPathItem> {
     public var isPaneFocused: Bool
     public var onSelectItem: ((Item, NSEvent.ModifierFlags) -> Void)?
     public var contextMenuProvider: ((Item) -> NSMenu?)?
@@ -502,15 +504,21 @@ public final class EditorJumpBarAdapter<Item: NSPopUpPathItem>: NSObject, @preco
     public func display(_ item: Item?)
 }
 
+public final class FilterFieldStateObservation: @unchecked Sendable {
+    public init(onInvalidate: @escaping @Sendable () -> Void)
+    public convenience init(notificationCenter: NotificationCenter, observer: NSObjectProtocol)
+    public func invalidate()
+}
+
 @MainActor
 public protocol FilterFieldStateStoring: AnyObject {
     func filterFieldState(forGroup groupIdentifier: String) -> Data?
     func setFilterFieldState(_ state: Data?, forGroup groupIdentifier: String)
-    func observeExternalStateChanges(forGroup groupIdentifier: String, handler: @escaping @MainActor () -> Void) -> NSObjectProtocol
+    func observeExternalStateChanges(forGroup groupIdentifier: String, handler: @escaping @MainActor () -> Void) -> FilterFieldStateObservation
 }
 
 @MainActor
-public final class NavigatorTextFilterFieldAdapter: NSObject, @preconcurrency NSFilterTokenFieldDelegate {
+public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenFieldDelegate {
     public var onFilterChange: ((NavigatorTextFilter) -> Void)?
     public var currentFilter: NavigatorTextFilter { get }
     public init(
@@ -523,7 +531,7 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, @preconcurrency NS
 }
 
 @MainActor
-public final class NavigationPopoverAdapter<ItemIdentifier: Hashable & Sendable>: NSObject, @preconcurrency NSNavigationPopoverControllerDelegate {
+public final class NavigationPopoverAdapter<ItemIdentifier: Hashable & Sendable> {
     public var content: NavigationPopoverContent<ItemIdentifier>
     public var onSelectItem: ((ItemIdentifier) -> Void)?
     public var onSelectFooterItem: ((ItemIdentifier) -> Void)?
@@ -678,12 +686,12 @@ C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验
 
 C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1–9（已完成）
    - 验收：在默认构型与 `--disable-default-traits` 构型分别执行 `queued-build swift test`；静态 grep `Sources/` 确认零 `RxSwift`/`CocoaCoordinator`/`SnapKit`/`SFSymbols`/`SourceEditor`/`localizedStandardContains` → 退出码 0、0 警告、全部测试通过
-   - 证据：默认与 `--disable-default-traits` 构型全量 `swift test` 均退出码 0、0 警告，各通过 42 tests in 13 suites（2 + 25 + 15）；静态扫描确认零禁用依赖与 `localizedStandardContains`。
+   - 证据：默认与 `--disable-default-traits` 构型全量 `swift test` 均退出码 0、0 警告，各通过 49 tests in 13 suites（2 + 31 + 16）；静态扫描确认零禁用依赖与 `localizedStandardContains`。
 
 ## 实测结果
 
-- **默认构型（`AppleInternal` 开）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码 `0`，0 警告，**42 tests in 13 suites passed**（`TestingSupportTests` 2/1，`IDEKitTests` 25/6，`IDEKitCoreTests` 15/6）。
-- **公开构型（`--disable-default-traits`，`AppleInternal` 关）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public` → 退出码 `0`，0 警告，**42 tests in 13 suites passed**。
+- **默认构型（`AppleInternal` 开）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码 `0`，0 警告，**49 tests in 13 suites passed**（`TestingSupportTests` 2/1，`IDEKitTests` 31/6，`IDEKitCoreTests` 16/6）。
+- **公开构型（`--disable-default-traits`，`AppleInternal` 关）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public` → 退出码 `0`，0 警告，**49 tests in 13 suites passed**。
 - **土耳其语 Locale 回归**：`LC_ALL=tr_TR.UTF-8 LANG=tr_TR.UTF-8` 下 `IDEKitCoreTests.NavigatorTextFilterAndRankingTests` → 退出码 `0`，全部通过。
 - **静态隔离检查**：`IDEKitCore` 零外部依赖、零 `AppKit`；全仓 `Sources/` 零 `RxSwift`、`CocoaCoordinator`、`SnapKit`、`SFSymbols`、`Ifrit`、`FuzzySearch`、`SourceEditor` 与 `localizedStandardContains`。
 
@@ -702,3 +710,5 @@ C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1�
 | 2026-12-22 | 核心架构拍板 | 定为泛型化整套编辑区状态机、`IDEKitCore` 零第三方依赖可插拔过滤匹配器、默认开启的 `AppleInternal` trait，以及首版一次收齐核心壳层与配套适配器；否掉只抽纯布局几何、直接依赖 `Ifrit`/`FuzzySearch`、硬依赖 `AppleInternal` 及精简拆分首版。 |
 | 2026-12-22 | 排除重复组件 | 经全仓调研证实 OKLCH 调暗仅编辑器使用且已在 `SourceEditorExtensionsCore` 落地，`FloatingPlatterView`/`CenteringClipView` 已被 `AppKitPlus` 覆盖，故不再重复抽入本包。 |
 | 2026-12-22 | Accepted | 用户批准提案，初始化 `IDEKit` 仓库并开始按步实现。 |
+| 2026-12-22 | 泛型适配器内部代理与 `FilterFieldStateObservation` | 泛型适配器改用内部非泛型 `@MainActor NSObject` 代理对接 `AppKitPlus`（规避 Swift 泛型类不可声明 `@objc` 限制）；`FilterFieldStateStoring` 观察返回值改为自取消的 `FilterFieldStateObservation`，避免析构时误从 `NotificationCenter.default` 注销造成泄漏。 |
+| 2026-12-22 | 第 1 轮自审修复与裁决 | 修复 `NaN` 钳位崩溃、`NSView+Skeleton` 快速隐藏再显示破坏文本属性、`NavigatorTabViewController` 首次默认选末位/残余 tooltip/`autosaveName` 覆盖、`TitleActivityIndicatorView` 不确定旋转状态机、`SkeletonPlaceholderView` 高图标约束冲突、`NavigationStackChange` 缩减重建与 Glass 模式选择器间距，并补齐行为清单回归测试；保留 Xcode 27 标题环不确定态隐藏计数徽标设计并记入 `ReviewDecisions.md`。 |
