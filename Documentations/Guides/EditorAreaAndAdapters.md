@@ -36,6 +36,17 @@ struct EditorStep: EditorNavigationEntry {
 2. 命中已有标签时调用 `editorArea.bringForward(existingTab, showing: step)`；
 3. 未命中时调用 `editorArea.open(step, in: destination)`。
 
+`EditorOpenDestination` 只有当前标签、新标签、下一个分栏三个去处，都相对焦点分栏而言。要开到**指定的**分栏，或者在指定分栏旁边插入新分栏，用 `open(_:at:)`：
+
+```swift
+editorArea.open(step, at: .pane(paneIdentifier))
+editorArea.open(step, at: .newPane(.below, relativeTo: paneIdentifier))
+```
+
+- 开到已有分栏时，条目记入它的当前标签；开到新分栏时，新分栏的历史里只有这一条。两种情况焦点都跟过去。
+- 目标里的分栏已经不在时返回 `nil`，状态不变。
+- `EditorLayout.paneTargets(includingNewPanes:)` 列出布局里的全部目标。让用户自己挑一个，用[分栏选择浮层](NavigationOverlay.md)。
+
 ## 2. 将 `EditorArea` 接到 `EditorTabBarAdapter` 与 `EditorJumpBarAdapter`
 
 所有适配器均通过闭包输出事件，不引入任何响应式框架依赖：

@@ -265,6 +265,8 @@ extension EditorArea {
 
 `includingNewPanes` 为 `false` 的浮层不走这张表，方向键用几何规则。
 
+去处不可用时（没有视图，或浮层开着时关掉了），沿同一方向从那个去处继续走，直到有可用的或到头。
+
 ### `IDEKit`
 
 ```swift
@@ -442,11 +444,11 @@ App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口�
    - 行为：Return 返回当前高亮；Esc 返回 `nil`；`hjkl` 与方向键等价；按住 ⌘ 跳过插入位置；在同一目标上松开鼠标才算选中；取消路径表的每一行都返回 `nil`；同一窗口再开一个时前一个返回 `nil`；结束后父窗口重新成为 key、first responder 不变；结果只回报一次
    - 验收：`queued-build swift test --filter NavigationOverlayTests` 在两种 trait 配置下各跑一次 → 退出码 0、零警告、有汇总行
    - 证据：`queued-build swift test --filter NavigationOverlayTests` 两种 trait 配置都退出码 0，`Test run with 72 tests in 1 suite passed`；全套各 150 个通过，零警告。示例 App 两个状态在后台启动 4 秒后浮层仍在，没有误取消。要你看：见检查点 C1
-7. **编辑区入口与文档** —— `NavigationOverlay+EditorPane.swift`、演示页、指南、回归契约、索引
+7. **[完成] 编辑区入口与文档** —— `NavigationOverlay+EditorPane.swift`、演示页、指南、回归契约、索引
    - 依赖：步骤 2、6
    - 行为：便捷入口列出的目标与 `EditorLayout.paneTargets` 一致；取不到视图的分栏不出现在浮层里；浮层开着时分栏视图被移出窗口，它不再可选
    - 验收：指南里的示例代码与演示页用的是同一段调用，示例 App 构建成功
-   - 证据：（实现时填）
+   - 证据：示例工程构建 → 退出码 0，`** BUILD SUCCEEDED **`；指南第 2、3 节与演示页的 `openEntry`、`moveFocus` 是同一段调用。`NavigationOverlayTests` 81 个、全套每种配置 159 个通过，零警告。截图：经便捷入口弹出的插入条与第 5 步一致，页面顶部有两个按钮
 
 C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖：步骤 1–7
    - 验收：要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变
@@ -458,6 +460,8 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 
 ## 后续项
 
+- **插入位置的 VoiceOver 文案固定是英文**：便捷入口没有留参数，等第一个要本地化的宿主提出具体需要再加。
+- **一组三个以上分栏，首尾都在浮层开着时关掉，中间那个用普通方向键到不了**：⌘ 加方向键或鼠标可以；要补得改方向键规则，场景太窄。
 - **一次覆盖多个窗口**：等 Machina 定下「一个程序数据库、多个窗口」的窗口模型再做。
 
 ## 决策日志

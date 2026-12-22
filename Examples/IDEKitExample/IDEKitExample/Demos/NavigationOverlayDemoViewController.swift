@@ -1,8 +1,8 @@
 import AppKit
 import IDEKit
 
-/// An editor area of three panes, one on the left and two stacked on the right, for choosing the pane
-/// an entry opens in.
+/// An editor area of three panes, one on the left and two stacked on the right, with a navigation
+/// overlay for choosing where an entry opens, or which pane has the focus.
 final class NavigationOverlayDemoViewController: NSViewController {
     /// What `-IDEKitExampleState` can ask for: the overlay, up from the start, with the left pane
     /// highlighted or the place for a new one on its right.
@@ -27,6 +27,13 @@ final class NavigationOverlayDemoViewController: NSViewController {
 
     private var paneViews: [EditorPaneIdentifier: NSView] = [:]
 
+    private let editorAreaView = NSView()
+
+    /// What `openEntry(_:)` opens, in turn.
+    private static let entryNames = ["NSResponder", "NSControl", "NSTableView", "NSOutlineView", "NSScrollView", "NSTextView"]
+
+    private var openedEntryCount = 0
+
     init(initialState: InitialState?) {
         pendingInitialState = initialState
         super.init(nibName: nil, bundle: nil)
@@ -38,7 +45,26 @@ final class NavigationOverlayDemoViewController: NSViewController {
     }
 
     override func loadView() {
+        let buttonRow = NSStackView(views: [
+            NSButton(title: "Open Entry…", target: self, action: #selector(openEntry(_:))),
+            NSButton(title: "Move Focus…", target: self, action: #selector(moveFocus(_:))),
+        ])
+        // Leaves the rest of the height to the editor area.
+        buttonRow.setHuggingPriority(.required, for: .vertical)
+
         view = NSView()
+        for subview in [buttonRow, editorAreaView] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
+        }
+        NSLayoutConstraint.activate([
+            buttonRow.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
+            buttonRow.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            editorAreaView.topAnchor.constraint(equalTo: buttonRow.bottomAnchor, constant: 8),
+            editorAreaView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            editorAreaView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            editorAreaView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
     }
 
     override func viewDidLoad() {
@@ -50,7 +76,7 @@ final class NavigationOverlayDemoViewController: NSViewController {
         super.viewDidAppear()
         if let initialState = pendingInitialState {
             pendingInitialState = nil
-            selectTarget(startingWith: initialState)
+            show(initialState)
         }
     }
 
@@ -65,34 +91,64 @@ final class NavigationOverlayDemoViewController: NSViewController {
 
     // MARK: - Choosing a pane
 
-    /// Offers the focused pane and a new one on its right, and opens an entry at the one picked.
-    private func selectTarget(startingWith initialState: InitialState) {
-        let paneIdentifier = editorArea.focusedPaneIdentifier
-        guard let window = view.window, let paneView = paneViews[paneIdentifier] else { return }
-
-        let newPaneTarget = EditorPaneTarget.newPane(.onRight, relativeTo: paneIdentifier)
-        let overlay = NavigationOverlay(
-            targets: [
-                NavigationOverlayTarget(
-                    id: EditorPaneTarget.pane(paneIdentifier),
-                    views: [paneView],
-                    label: "Open in Editor",
-                    accessibilityLabel: "Focused Pane"
-                ),
-                NavigationOverlayTarget(
-                    id: newPaneTarget,
-                    views: [paneView],
-                    shape: .edge(.maxX),
-                    label: "Open in New Editor",
-                    accessibilityLabel: "New Pane to the Right of Focused Pane"
-                ),
-            ],
-            initialTargetIdentifier: initialState == .region ? .pane(paneIdentifier) : newPaneTarget,
-            accessibilityTitle: "Choose where to open NSResponder"
-        )
+    /// Opens the next entry in the pane the user picks, or in a new pane at the place they pick.
+    @objc func openEntry(_ sender: Any?) {
+        guard let window = view.window else { return }
+        let entry = SymbolEntry(name: Self.entryNames[openedEntryCount % Self.entryNames.count])
         Task {
-            guard let target = await overlay.selectTarget(in: window) else { return }
-            editorArea.open(SymbolEntry(name: "NSResponder"), at: target)
+            guard let target = await NavigationOverlay.selectEditorPaneTarget(
+                in: window,
+                layout: editorArea.layout,
+                initialPaneIdentifier: editorArea.focusedPaneIdentifier,
+                accessibilityTitle: "Choose where to open \(entry.name)",
+                paneTitle: { paneTitle(for: $0) },
+                paneView: { paneViews[$0] }
+            ) else { return }
+            openedEntryCount += 1
+            editorArea.open(entry, at: target)
+        }
+    }
+
+    /// Moves the focus to the pane the user picks.
+    @objc func moveFocus(_ sender: Any?) {
+        guard let window = view.window else { return }
+        Task {
+            guard case .pane(let paneIdentifier)? = await NavigationOverlay.selectEditorPaneTarget(
+                in: window,
+                layout: editorArea.layout,
+                initialPaneIdentifier: editorArea.focusedPaneIdentifier,
+                includesNewPanes: false,
+                paneLabel: "",
+                accessibilityTitle: "Choose the editor to focus",
+                paneTitle: { paneTitle(for: $0) },
+                paneView: { paneViews[$0] }
+            ) else { return }
+            editorArea.focus(paneIdentifier)
+        }
+    }
+
+    private func show(_ initialState: InitialState) {
+        openEntry(nil)
+        guard initialState == .edge else { return }
+        // The overlay always comes up on a pane, and its edge is one press of the right arrow key away.
+        // This task gets its turn after the one that puts up the overlay.
+        Task {
+            let rightArrow = String(NSEvent.SpecialKey.rightArrow.unicodeScalar)
+            guard let overlayWindow = view.window?.childWindows?.last,
+                  let event = NSEvent.keyEvent(
+                      with: .keyDown,
+                      location: .zero,
+                      modifierFlags: [],
+                      timestamp: 0,
+                      windowNumber: overlayWindow.windowNumber,
+                      context: nil,
+                      characters: rightArrow,
+                      charactersIgnoringModifiers: rightArrow,
+                      isARepeat: false,
+                      keyCode: 0
+                  )
+            else { return }
+            overlayWindow.keyDown(with: event)
         }
     }
 
@@ -101,7 +157,7 @@ final class NavigationOverlayDemoViewController: NSViewController {
     /// Replaces everything on screen with what `editorArea` holds now. A real editor would keep the
     /// views of the panes that stay; these hold nothing worth keeping.
     private func rebuildPanes() {
-        for subview in view.subviews {
+        for subview in editorAreaView.subviews {
             subview.removeFromSuperview()
         }
         paneViews.removeAll()
@@ -122,12 +178,12 @@ final class NavigationOverlayDemoViewController: NSViewController {
         }
 
         rootSplitView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(rootSplitView)
+        editorAreaView.addSubview(rootSplitView)
         NSLayoutConstraint.activate([
-            rootSplitView.topAnchor.constraint(equalTo: view.topAnchor),
-            rootSplitView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            rootSplitView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            rootSplitView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            rootSplitView.topAnchor.constraint(equalTo: editorAreaView.topAnchor),
+            rootSplitView.leadingAnchor.constraint(equalTo: editorAreaView.leadingAnchor),
+            rootSplitView.trailingAnchor.constraint(equalTo: editorAreaView.trailingAnchor),
+            rootSplitView.bottomAnchor.constraint(equalTo: editorAreaView.bottomAnchor),
         ])
     }
 
@@ -146,16 +202,20 @@ final class NavigationOverlayDemoViewController: NSViewController {
     }
 
     private func makePaneView(for paneIdentifier: EditorPaneIdentifier) -> EditorPaneDemoView {
-        let paneNumber = paneNumbers[paneIdentifier] ?? paneNumbers.count + 1
-        paneNumbers[paneIdentifier] = paneNumber
-
+        if paneNumbers[paneIdentifier] == nil {
+            paneNumbers[paneIdentifier] = paneNumbers.count + 1
+        }
         let paneView = EditorPaneDemoView(
-            name: "Pane \(paneNumber)",
+            name: paneTitle(for: paneIdentifier),
             entryTitle: editorArea[paneIdentifier]?.activeTab.currentEntry?.name ?? "No Entry",
             isFocused: paneIdentifier == editorArea.focusedPaneIdentifier
         )
         paneViews[paneIdentifier] = paneView
         return paneView
+    }
+
+    private func paneTitle(for paneIdentifier: EditorPaneIdentifier) -> String {
+        paneNumbers[paneIdentifier].map { "Pane \($0)" } ?? "Pane"
     }
 }
 

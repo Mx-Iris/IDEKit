@@ -77,6 +77,12 @@ private func mouseEvent(_ type: NSEvent.EventType, at location: NSPoint) throws 
     )
 }
 
+/// The panes of an `EditorPaneFixture`.
+private let leftPane = EditorPaneIdentifier()
+private let upperPane = EditorPaneIdentifier()
+private let lowerPane = EditorPaneIdentifier()
+private let rightPane = EditorPaneIdentifier()
+
 @Suite("NavigationOverlay", .serialized)
 struct NavigationOverlayTests {
     // MARK: - Highlight and hit frames
@@ -1311,6 +1317,189 @@ struct NavigationOverlayTests {
         #expect(host.window.childWindows?.isEmpty ?? true)
     }
 
+    // MARK: - Editor panes
+
+    @MainActor
+    @Test("The targets of an editor layout are those the layout lists, over the views of the panes they span")
+    func editorPaneTargets() {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+
+        let targets = fixture.makeTargets(includingNewPanes: true)
+        #expect(targets.map(\.id) == fixture.layout.paneTargets())
+        let expectedTargets: [(shape: NavigationOverlayTargetShape, panes: [EditorPaneIdentifier], accessibilityLabel: String)] = [
+            (.region, [leftPane], "Left"),
+            (.edge(.maxX), [leftPane], "New editor to the right of Left"),
+            (.edge(.minY), [leftPane], "New editor below Left"),
+            (.region, [upperPane], "Upper"),
+            (.edge(.minY), [upperPane], "New editor below Upper"),
+            (.region, [lowerPane], "Lower"),
+            (.edge(.minY), [lowerPane], "New editor below Lower"),
+            (.edge(.maxX), [upperPane, lowerPane], "New editor to the right of Upper and Lower"),
+            (.region, [rightPane], "Right"),
+            (.edge(.maxX), [rightPane], "New editor to the right of Right"),
+            (.edge(.minY), [rightPane], "New editor below Right"),
+        ]
+        #expect(targets.map(\.shape) == expectedTargets.map(\.shape))
+        #expect(targets.map(\.views) == expectedTargets.map { $0.panes.compactMap { fixture.paneViews[$0] } })
+        #expect(targets.map(\.accessibilityLabel) == expectedTargets.map(\.accessibilityLabel))
+        #expect(targets.map(\.label) == expectedTargets.map { $0.shape == .region ? "Pane Label" : "New Pane Label" })
+    }
+
+    @MainActor
+    @Test("Without places for new panes only the panes are offered")
+    func editorPaneTargetsWithoutNewPanes() {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+
+        #expect(
+            fixture.makeTargets(includingNewPanes: false).map(\.id)
+                == [.pane(leftPane), .pane(upperPane), .pane(lowerPane), .pane(rightPane)]
+        )
+    }
+
+    @MainActor
+    @Test("A pane without a view is not offered, nor are its edges; a split's edge is as long as one of its panes has a view")
+    func editorPaneTargetsWithoutViews() throws {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+
+        fixture.paneViews[lowerPane] = nil
+        let targets = fixture.makeTargets(includingNewPanes: true)
+        #expect(targets.map(\.id) == [
+            .pane(leftPane), .newPane(.onRight, relativeTo: leftPane), .newPane(.below, relativeTo: leftPane),
+            .pane(upperPane), .newPane(.below, relativeTo: upperPane),
+            .newPane(.onRight, relativeTo: lowerPane),
+            .pane(rightPane), .newPane(.onRight, relativeTo: rightPane), .newPane(.below, relativeTo: rightPane),
+        ])
+        let splitEdge = try #require(targets.first { $0.id == .newPane(.onRight, relativeTo: lowerPane) })
+        #expect(splitEdge.views == [fixture.paneViews[upperPane]])
+        #expect(splitEdge.accessibilityLabel == "New editor to the right of Upper")
+
+        fixture.paneViews[upperPane] = nil
+        #expect(
+            fixture.makeTargets(includingNewPanes: true).map(\.id)
+                == fixture.layout.paneTargets().filter { [leftPane, rightPane].contains(fixture.layout.paneIdentifiers(spannedBy: $0)[0]) }
+        )
+    }
+
+    @MainActor
+    @Test("The arrow keys follow the structure of the layout, through the places for new panes", .timeLimit(.minutes(1)), arguments: [
+        ([], .pane(leftPane)),
+        ([.rightArrow], .newPane(.onRight, relativeTo: leftPane)),
+        ([.rightArrow, .rightArrow], .pane(upperPane)),
+        ([.rightArrow, .rightArrow, .rightArrow], .newPane(.onRight, relativeTo: lowerPane)),
+        ([.rightArrow, .rightArrow, .rightArrow, .rightArrow], .pane(rightPane)),
+        ([.rightArrow, .rightArrow, .downArrow], .newPane(.below, relativeTo: upperPane)),
+        ([.rightArrow, .rightArrow, .downArrow, .downArrow], .pane(lowerPane)),
+        ([.downArrow], .newPane(.below, relativeTo: leftPane)),
+    ] as [([KeyStroke], EditorPaneTarget)])
+    func editorPaneArrowKeys(keyStrokes: [KeyStroke], expectedTarget: EditorPaneTarget) async throws {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+        let selection = Task { await fixture.selectTarget(startingAt: leftPane) }
+        let overlayWindow = try await presentedOverlayWindow(over: fixture.host.window)
+
+        for keyStroke in keyStrokes + [.returnKey] {
+            overlayWindow.keyDown(with: try keyEvent(keyStroke))
+        }
+        #expect(await selection.value == expectedTarget)
+    }
+
+    @MainActor
+    @Test("The arrow keys pass over panes that were closed, and stay when nothing is left that way", .timeLimit(.minutes(1)), arguments: [
+        // The split still has a pane, so its edge is there.
+        (leftPane, [upperPane], [.rightArrow, .rightArrow], .newPane(.onRight, relativeTo: lowerPane)),
+        (leftPane, [upperPane, lowerPane], [.rightArrow, .rightArrow], .pane(rightPane)),
+        (rightPane, [upperPane, lowerPane], [.leftArrow], .newPane(.onRight, relativeTo: leftPane)),
+        (lowerPane, [upperPane], [.upArrow], .pane(lowerPane)),
+        (leftPane, [upperPane, lowerPane, rightPane], [.rightArrow, .rightArrow], .newPane(.onRight, relativeTo: leftPane)),
+    ] as [(EditorPaneIdentifier, [EditorPaneIdentifier], [KeyStroke], EditorPaneTarget)])
+    func editorPaneArrowKeysPassClosedPanes(
+        initialPane: EditorPaneIdentifier,
+        closedPanes: [EditorPaneIdentifier],
+        keyStrokes: [KeyStroke],
+        expectedTarget: EditorPaneTarget
+    ) async throws {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+        let selection = Task { await fixture.selectTarget(startingAt: initialPane) }
+        let overlayWindow = try await presentedOverlayWindow(over: fixture.host.window)
+
+        for closedPane in closedPanes {
+            fixture.paneViews[closedPane]?.removeFromSuperview()
+        }
+        for keyStroke in keyStrokes + [.returnKey] {
+            overlayWindow.keyDown(with: try keyEvent(keyStroke))
+        }
+        #expect(await selection.value == expectedTarget)
+    }
+
+    @MainActor
+    @Test("The arrow keys pass over a pane that had no view to begin with", .timeLimit(.minutes(1)))
+    func editorPaneArrowKeysPassPaneWithoutView() async throws {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+        fixture.paneViews[upperPane] = nil
+        fixture.paneViews[lowerPane] = nil
+        let selection = Task { await fixture.selectTarget(startingAt: leftPane) }
+        let overlayWindow = try await presentedOverlayWindow(over: fixture.host.window)
+
+        for keyStroke in [KeyStroke.rightArrow, .rightArrow, .returnKey] {
+            overlayWindow.keyDown(with: try keyEvent(keyStroke))
+        }
+        #expect(await selection.value == .pane(rightPane))
+    }
+
+    @MainActor
+    @Test("A pane closed while the overlay is up can no longer be picked, by key or by pointer", .timeLimit(.minutes(1)))
+    func closedEditorPaneCannotBePicked() async throws {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+        let selection = Task { await fixture.selectTarget(startingAt: rightPane, includingNewPanes: false) }
+        let overlayWindow = try await presentedOverlayWindow(over: fixture.host.window)
+        let rightView = try #require(fixture.paneViews[rightPane])
+        let location = overlayWindow.convertPoint(
+            fromScreen: fixture.host.window.convertPoint(toScreen: NSPoint(x: rightView.frame.midX, y: rightView.frame.midY))
+        )
+
+        rightView.removeFromSuperview()
+        overlayWindow.keyDown(with: try keyEvent(.returnKey))
+        overlayWindow.mouseDown(with: try mouseEvent(.leftMouseDown, at: location))
+        overlayWindow.mouseUp(with: try mouseEvent(.leftMouseUp, at: location))
+        try #require(overlayWindow.parent != nil)
+
+        overlayWindow.keyDown(with: try keyEvent(.escape))
+        #expect(await selection.value == nil)
+    }
+
+    @MainActor
+    @Test("Among panes alone the arrow keys go to the nearest one, and empty labels show no capsule", .timeLimit(.minutes(1)))
+    func editorPanesOnly() async throws {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+        let selection = Task { await fixture.selectTarget(startingAt: rightPane, includingNewPanes: false, paneLabel: "") }
+        let overlayWindow = try await presentedOverlayWindow(over: fixture.host.window)
+
+        #expect(overlayWindow.highlightView.highlight?.label == "")
+        // The structure of the layout would lead to an edge, which is not there.
+        overlayWindow.keyDown(with: try keyEvent(.leftArrow))
+        overlayWindow.keyDown(with: try keyEvent(.downArrow))
+        overlayWindow.keyDown(with: try keyEvent(.returnKey))
+        #expect(await selection.value == .pane(lowerPane))
+    }
+
+    @MainActor
+    @Test("With no pane on screen there is nothing to pick, and no overlay", .timeLimit(.minutes(1)))
+    func noEditorPaneViews() async {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+        fixture.paneViews = [:]
+
+        #expect(await fixture.selectTarget(startingAt: leftPane) == nil)
+        #expect(fixture.host.window.childWindows?.isEmpty ?? true)
+    }
+
     /// Two panes side by side, "left" and "right", in a 400 × 300 view.
     @MainActor
     private func makeOverlay(in rootView: NSView) -> NavigationOverlay<String> {
@@ -1416,6 +1605,78 @@ private final class PresentedOverlay {
 
     func tearDown() {
         session.finish(with: nil)
+        host.tearDown()
+    }
+}
+
+/// An editor area in a 400 × 300 window: "Left", "Upper" above "Lower", and "Right", side by side.
+@MainActor
+private final class EditorPaneFixture {
+    let host: TestWindowHost
+    let layout: EditorLayout
+    var paneViews: [EditorPaneIdentifier: NSView]
+
+    init() {
+        var layout = EditorLayout(pane: leftPane)
+        layout.insert(upperPane, placed: .onRight, relativeTo: leftPane)
+        layout.insert(rightPane, placed: .onRight, relativeTo: upperPane)
+        layout.insert(lowerPane, placed: .below, relativeTo: upperPane)
+        self.layout = layout
+
+        paneViews = [
+            leftPane: NSView(frame: NSRect(x: 0, y: 0, width: 130, height: 300)),
+            upperPane: NSView(frame: NSRect(x: 133, y: 153, width: 130, height: 147)),
+            lowerPane: NSView(frame: NSRect(x: 133, y: 0, width: 130, height: 150)),
+            rightPane: NSView(frame: NSRect(x: 266, y: 0, width: 134, height: 300)),
+        ]
+        host = TestWindowHost(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.borderless, .resizable]
+        )
+        let rootView = NSView()
+        host.host(rootView)
+        for paneView in paneViews.values {
+            rootView.addSubview(paneView)
+        }
+    }
+
+    private func title(of paneIdentifier: EditorPaneIdentifier) -> String {
+        switch paneIdentifier {
+        case leftPane: "Left"
+        case upperPane: "Upper"
+        case lowerPane: "Lower"
+        default: "Right"
+        }
+    }
+
+    func makeTargets(includingNewPanes includesNewPanes: Bool) -> [NavigationOverlayTarget<EditorPaneTarget>] {
+        NavigationOverlay.editorPaneTargets(
+            of: layout,
+            includingNewPanes: includesNewPanes,
+            paneLabel: "Pane Label",
+            newPaneLabel: "New Pane Label",
+            paneTitle: title(of:),
+            paneView: { paneViews[$0] }
+        )
+    }
+
+    func selectTarget(
+        startingAt paneIdentifier: EditorPaneIdentifier,
+        includingNewPanes includesNewPanes: Bool = true,
+        paneLabel: String = "Open in Editor"
+    ) async -> EditorPaneTarget? {
+        await NavigationOverlay.selectEditorPaneTarget(
+            in: host.window,
+            layout: layout,
+            initialPaneIdentifier: paneIdentifier,
+            includesNewPanes: includesNewPanes,
+            paneLabel: paneLabel,
+            paneTitle: title(of:),
+            paneView: { paneViews[$0] }
+        )
+    }
+
+    func tearDown() {
         host.tearDown()
     }
 }

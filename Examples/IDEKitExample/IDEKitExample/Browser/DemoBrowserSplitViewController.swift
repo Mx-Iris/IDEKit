@@ -7,6 +7,9 @@ final class DemoBrowserSplitViewController: NSSplitViewController {
     /// Handed to the first demo shown, then used up.
     private var pendingStateName: String?
 
+    /// The page on screen.
+    var demoViewController: NSViewController? { detailViewController.children.first }
+
     init(launchArguments: ExampleLaunchArguments) {
         sidebarViewController = DemoSidebarViewController(
             initialIndex: DemoCatalog.initialIndex(for: launchArguments.demoIdentifier)

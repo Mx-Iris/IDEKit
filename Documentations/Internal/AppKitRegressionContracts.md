@@ -49,3 +49,23 @@
 - **`NavigatorTextFilterFieldAdapter`**：分离 `lastStoreState` 与 `lastFieldEncodedState`，保证共享同一最近过滤分组的多个适配器在收到 `NSMenu.didSendActionNotification` 时仅由实际变化的字段写回 store，避免兄弟适配器用旧状态覆写 Clear Recents。
 - **`CommonLoadingView`**：初始 `isHidden = true` 防吞点击；`updateLayer()` 仅在目标值变化时写 `backgroundEffectView.isHidden` 与 `progressIndicator.appearance` 防 display pass 死循环。
 - **`NSView+Skeleton` 与 `SkeletonPlaceholderView`**：`NSView+Skeleton` 仅在无已保存状态时快照 `NSTextView` 的编辑/选择/文字色，且将遮罩圆角钳位在 `min(barRect.width / 2, barRect.height / 2)` 并守卫 `lineHeight > 0`；`SkeletonPlaceholderView` 用显式行高 `max(iconLength ?? 0, barsHeight)` 与垂直居中的 `barsContainerView` 避免高图标配矮条纹的 Auto Layout 冲突。
+
+## 7. 浮层窗口（`NavigationOverlay/`）
+
+下面几条看着能简化，其实不能：
+
+- **`NavigationOverlayWindow` 必须显式写 `ignoresMouseEvents = false`**，虽然它就是默认值：不写时系统按像素判断，点在透明处的事件会落到下面的窗口。
+- **`NavigationOverlayHighlightView` 必须自己覆写 `mouseDown` / `mouseDragged` / `mouseUp` / `mouseCancelled`**，虽然只是转给窗口：触控屏上，系统只在覆写了这些方法的视图上把手指转成鼠标事件。
+- **结束时先让父窗口成为 key，再移除子窗口**（`dismiss(returningKeyStatus:)`）：顺序反过来，AppKit 会自己另选一个窗口当 key。浮层已经不是 key 时不还，免得从用户刚切去的窗口抢回来。
+- **`keyDown(with:)` 不调 `super`**：否则每个用不上的键都会响一声。`performKeyEquivalent(with:)` 对所有按键返回 `true`，主菜单的快捷键才不会越过浮层触发。
+- **重复的 Return（`isARepeat`）不算确认**：它可能来自唤出浮层的那一次按键。
+- **对比描边画成垫在后面、大 1 pt 的同形状图层**，不给插入条和圆点加 `borderWidth`：直接描边会有线横穿圆点与插入条相接处。
+- **父窗口被 `orderOut` 只能从 `didChangeOcclusionStateNotification` 得知**，它没有自己的通知；子窗口会跟着消失，漏掉它，调用方就永远等不到结果。
+- **所有结束路径都走 `NavigationOverlaySession.finish(with:)`，只有第一次有效**：continuation 恢复两次会崩溃，一次都不恢复则调用方永远挂起。
+- **`hasOverlayBeenKey` 不能去掉**：App 在后台时浮层拿不到 key，激活时父窗口会先成为 key。没有这个标志，这一下会被当成「用户切走了」而取消。
+- **区域每次重算，不缓存**：分栏视图离开窗口、被隐藏或重新布局，唯一的信号是父窗口的 `didUpdateNotification`。
+- **列插入位置时必须设 `targetIdentifierForMove`**（`selectEditorPaneTarget` 已设）：几何规则下，相邻分栏的命中区比当前分栏自己的边近，方向键会越过每一个插入位置。只列分栏时不设，用几何最近，与 Xcode 的 ⌘J 一致。
+- **会话只会拒绝去处已空的移动，不会继续往前找**，所以 `selectEditorPaneTarget` 的规则自己沿同一方向跳过已关掉的分栏；去掉这段，中途关掉的分栏会挡住它后面的所有目标。
+- **测试不得投递鼠标键盘事件或调 `performClick`**：macOS 27.2 上 `swift test` 进程处理窗口事件后会被系统以退出码 0 结束，后面的测试悄悄不跑。把构造的事件直接交给浮层窗口的方法，并检查输出以 `Test run with … tests` 汇总行结尾。
+
+回归测试：`Tests/IDEKitTests/NavigationOverlayTests.swift`。

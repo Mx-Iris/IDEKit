@@ -35,8 +35,21 @@ enum IDEKitExampleApplication {
         let fileMenu = NSMenu(title: "File")
         fileMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 
+        // No target: `DemoBrowserWindowController` finds the page on screen, if it has these.
+        let navigateMenu = NSMenu(title: "Navigate")
+        navigateMenu.addItem(
+            withTitle: "Open Entry…",
+            action: #selector(NavigationOverlayDemoViewController.openEntry(_:)),
+            keyEquivalent: ""
+        )
+        navigateMenu.addItem(
+            withTitle: "Move Focus…",
+            action: #selector(NavigationOverlayDemoViewController.moveFocus(_:)),
+            keyEquivalent: "j"
+        )
+
         let mainMenu = NSMenu()
-        for submenu in [applicationMenu, fileMenu] {
+        for submenu in [applicationMenu, fileMenu, navigateMenu] {
             let menuItem = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
             menuItem.submenu = submenu
             mainMenu.addItem(menuItem)

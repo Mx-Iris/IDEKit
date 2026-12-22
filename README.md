@@ -3,12 +3,13 @@
 A zero-RxSwift desktop IDE shell framework for macOS (`Swift 6`, `macOS 14+`), split into two library products:
 
 - **`IDEKitCore`** — Pure Swift, zero-third-party-dependency, AppKit-free state machines and algorithms:
-  - Multi-pane, multi-tab editor state machine (`EditorArea<Entry>`, `EditorPane`, `DocumentTab`, `NavigationHistory`, `EditorLayout`, `TabBarSnapshot`, `EditorPaneBarMetrics`, `EditorTabStripMetrics`)
+  - Multi-pane, multi-tab editor state machine (`EditorArea<Entry>`, `EditorPane`, `DocumentTab`, `NavigationHistory`, `EditorLayout`, `EditorPaneTarget`, `TabBarSnapshot`, `EditorPaneBarMetrics`, `EditorTabStripMetrics`)
   - Xcode-style activity reporting and scheduling (`ActivityRunTracker`, `ActivityReportSelector`, `ToolbarActivityState`, `ActivityTextSegment`)
   - Locale-independent navigator text filtering (`NavigatorTextFilter`), pluggable matching (`FilterMatching`, `SubstringFilterMatcher`, `OpenQuicklyRanking`), and semantic row text (`RowText`)
 - **`IDEKit`** — Re-exports `IDEKitCore` and provides AppKit views and closure-based `AppKitPlus` adapters without `RxSwift`, `CocoaCoordinator`, `SnapKit`, or `SFSymbols`:
   - Toolbar items & activity displays (`TitleToolbarItem`, `TitleActivityIndicatorView`, `TitleDocumentIcon`, `NavigationHistoryToolbarItem`, `ToolbarActivityView`, `ActivityProgressRing`, `ToolbarPopoverPicker`, `ToolbarPopoverPickerToolbarView`, `PopoverMenuItemCellView`)
   - Split & navigator containers (`EditorSplitView`, `NavigatorTabViewController`, `AreaSegmentedControl`, `IDENavigationController`)
+  - Navigation overlay for picking the pane an entry opens in, or the place for a new one, with the keyboard or the pointer (`NavigationOverlay`, `NavigationOverlayTarget`)
   - Closure-driven `AppKitPlus` adapters (`EditorTabBarAdapter`, `EditorJumpBarPathControl`, `EditorJumpBarAdapter`, `NavigatorTextFilterFieldAdapter`, `NavigationPopoverAdapter`, `FindModePathControlAdapter`, `FindQueryFieldMenuAdapter`)
   - Presentation & canvas helpers (`RowTextStyle`, `CommonLoadingView`, `NSView+Skeleton`, `SkeletonPlaceholderView`, `CanvasControlsView`, `IconTitleTagRowLayout`)
 
@@ -43,6 +44,8 @@ struct SymbolStep: EditorNavigationEntry {
 var editorArea = EditorArea<SymbolStep>()
 editorArea.open(SymbolStep(symbolName: "NSView", detail: "Class"), in: .focusedTab)
 ```
+
+To let the user pick the pane, or a place for a new one, see [`Documentations/Guides/NavigationOverlay.md`](Documentations/Guides/NavigationOverlay.md).
 
 ## Example App
 
