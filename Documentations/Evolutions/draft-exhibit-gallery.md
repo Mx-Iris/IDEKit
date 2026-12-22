@@ -1,6 +1,6 @@
 # Draft - 代码片段画廊
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-22
 - **最后更新**: 2026-12-22
@@ -94,7 +94,8 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
 | `Sources/IDEKitCore/Gallery/ExhibitGalleryLayout.swift` · `ExhibitGalleryMetrics`、`ExhibitGalleryLayout` | 新增 | 尺寸常量；卡片位置、文档高度、可见范围、浮动标题、滚动偏移 | 纯计算，不开窗口就能测；`package` 可见 | 1 |
 | `Sources/IDEKitCore/Gallery/ExhibitGalleryExpansion.swift` · `ExhibitGalleryExpansion` | 新增 | 三层展开状态 | 同上 | 1 |
 | `Sources/IDEKitCore/Gallery/ExhibitGallerySelection.swift` · `ExhibitGallerySelection` | 新增 | 单选、点选、范围选、键盘移动 | 同上 | 1 |
-| `Sources/IDEKit/Gallery/Exhibit.swift` · `Exhibit`、`ExhibitVisibleRectObserving`、`ExhibitScrollPlacement` | 新增 | 公开的输入类型、可选协议与滚动位置 | 宿主的接入面 | 2 |
+| `Sources/IDEKitCore/Gallery/ExhibitScrollPlacement.swift` · `ExhibitScrollPlacement` | 新增 | 公开的滚动位置枚举 | 纯计算与控制器共用 | 1 |
+| `Sources/IDEKit/Gallery/Exhibit.swift` · `Exhibit`、`ExhibitVisibleRectObserving` | 新增 | 公开的输入类型与可选协议 | 宿主的接入面 | 2 |
 | `Sources/IDEKit/Gallery/ExhibitHeaderView.swift` · `ExhibitHeaderView` | 新增 | 折叠按钮、图标、标题、副标题、控件组 | 卡片内与浮动共用一个类 | 2 |
 | `Sources/IDEKit/Gallery/ExhibitCardView.swift` · `ExhibitCardView` | 新增 | 底板、内容容器、选中环 | 一张卡片 | 2 |
 | `Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift` · `ExhibitGalleryDocumentView` | 新增 | 翻转的文档视图；`layout()` 转给控制器；键盘与鼠标入口；无障碍列表 | 承载布局与事件 | 3 |
@@ -304,11 +305,12 @@ gallery.onActivateExhibit = { router.open($0) }
 
 ```swift
 package struct ExhibitGalleryMetrics: Hashable, Sendable {
-    package var pageInsets = (top: 10.0, leading: 10.0, bottom: 14.0, trailing: 10.0)
+    package var pageInsets = PageInsets(top: 10, leading: 10, bottom: 14, trailing: 10)
     package var cardSpacing: CGFloat = 14
     package var headerHeight: CGFloat = 36
     package var contentInset: CGFloat = 9
     package var floatingHeaderTail: CGFloat = 20
+    package var minimumPageWidth: CGFloat = 60
     package var minimumCardWidth: CGFloat = 20
 }
 
@@ -331,14 +333,17 @@ package struct ExhibitGalleryLayout: Sendable {
 
     /// How far the viewport moves to show `target`; 0 when `placement` asks for nothing.
     package static func scrollDistance(
-        toShow target: Range<CGFloat>, in viewport: Range<CGFloat>, placement: ScrollPlacement
+        toShow target: Range<CGFloat>, in viewport: Range<CGFloat>, placement: ExhibitScrollPlacement
     ) -> CGFloat
+
+    /// The positions the top of a viewport of this height can scroll to.
+    package func scrollableRange(viewportHeight: CGFloat) -> ClosedRange<CGFloat>
 }
 ```
 
 - 卡片高：折叠 `36`，展开 `36 + contentHeight + 9`；宽：`max(max(pageWidth, 60) − 10 − 10, 20)`。
 - 浮动标题的 `offset = min(max(card.minY, card.maxY − 36 − 20) − viewportTop, 0)`，视口顶已扣除滚动视图的 `contentInsets.top`。
-- `scrollDistance`：目标完全可见，或目标已盖满视口时为 0（`centered` 除外）；`minimal` 从下方进来时最多滚到目标顶对齐视口顶，从上方进来时最多滚到目标底对齐视口底；居中时对齐两者中点。结果再夹进可滚动范围。
+- `scrollDistance`：目标完全可见，或目标已盖满视口时为 0（`centered` 除外）；`minimal` 从下方进来时最多滚到目标顶对齐视口顶，从上方进来时最多滚到目标底对齐视口底；居中时对齐两者中点，比视口高的目标改为对齐上沿，免得看不到标题栏。结果再夹进可滚动范围。
 
 ### 一次布局
 
@@ -357,8 +362,8 @@ package struct ExhibitGalleryLayout: Sendable {
 
 ### 展开与选中
 
-- `ExhibitGalleryExpansion`：`setAllExpanded` 写覆盖值并清空单张状态；单独改一张且与覆盖值不同时，先把覆盖值写进每张卡片再撤掉覆盖，这样其余卡片不变，之后新增的卡片回到自己的默认值。
-- `ExhibitGallerySelection`：保存选中集合与范围选的起点；消失的卡片自动移出选中。
+- `ExhibitGalleryExpansion`：`setAllExpanded` 写覆盖值并清空单张状态；单独改一张且与覆盖值不同时，先把覆盖值写进每张卡片再撤掉覆盖，这样其余卡片不变，之后新增的卡片回到自己的默认值。消失的卡片保留它的显式状态：列表刷新常常先清空再填回。
+- `ExhibitGallerySelection`：保存选中集合与范围选的两端；消失的卡片自动移出选中。多选时 ↓ 从最后一张往下，↑ 从第一张往上。⇧ 选出的恰好是起点到这张之间，之前用 ⌘ 另外点选的会被取消。
 - 圆角只设在 `platterView` 与 `contentContainerView` 上，不设在 `ExhibitCardView` 上：macOS 27.2 上设 `cornerRadius` 会同时打开 `clipsToBounds`（UIFoundation 的 `LayerBackground.md` 有记录），卡片自己设圆角会把外圈的选中环切掉。
 - 选中环的颜色取决于画廊文档视图是不是 first responder、窗口是不是 key。
 
@@ -382,11 +387,11 @@ release note 写一句：新增代码片段画廊 `ExhibitGalleryViewController`
 
 界面验收同浮层提案：示例 App 带启动参数在后台打开、直接落到要看的状态，再截图。
 
-1. **布局与状态的纯计算** —— `ExhibitGalleryLayout.swift`、`ExhibitGalleryExpansion.swift`、`ExhibitGallerySelection.swift`
+1. **[完成] 布局与状态的纯计算** —— `ExhibitGalleryLayout.swift`、`ExhibitGalleryExpansion.swift`、`ExhibitGallerySelection.swift`
    - 依赖：无
    - 行为：卡片高度与位置符合尺寸表；可见范围在首尾与间隙处正确；浮动标题在卡片底边离视口顶不到 56 pt 时跟着上移；视口顶在间隙或折叠卡片上时没有浮动标题；三种滚动位置在目标可见、偏上、偏下、比视口高时各有用例；全部折叠后单独展开一张，其余不变；⇧ 范围选从起点算；↑↓ 停在首尾；选中的卡片消失后移出选中
    - 验收：`queued-build swift test --filter ExhibitGallery` → 退出码 0，有汇总行（只有单元测试）
-   - 证据：（实现时填）
+   - 证据：`queued-build swift test --filter ExhibitGallery` → 退出码 0，`Test run with 41 tests in 3 suites passed`；`--filter IDEKitCoreTests` 85 个全部通过，零警告
 2. **卡片与标题栏** —— `Exhibit.swift`、`ExhibitHeaderView.swift`、`ExhibitCardView.swift`
    - 依赖：步骤 1
    - 行为：标题栏各项位置符合调研的尺寸；空间不够时先截副标题，标题至少 40；没有图标时标题左移；折叠时没有内容容器；选中环在卡片外 2 pt
@@ -440,3 +445,5 @@ C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
 | 2026-12-22 | 可选工序：用了带验收，没用独立方案对比、做小实验 | 用户选择 |
 | 2026-12-22 | 状态改为 Accepted | 用户批准，排在分栏选择浮层之后实现 |
 | 2026-12-22 | 可选工序：每步交给 subagent 实现 | 用户选择；主会话负责核对、重跑测试与提交 |
+| 2026-12-22 | 比视口高的目标居中时对齐上沿 | 对齐中点会把标题栏滚出视口 |
+| 2026-12-22 | 消失的卡片保留显式展开状态 | 引用列表刷新时常先清空再填回，丢了就要重新折叠一遍 |
