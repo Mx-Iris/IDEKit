@@ -46,6 +46,8 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
 
     /// The cards from top to bottom, with unique identifiers. Cards whose identifier stays keep
     /// their content and expansion; their headers follow the new values.
+    ///
+    /// Unless the page is at its very top, what is on screen stays where it is.
     public var exhibits: [Exhibit<ExhibitIdentifier>] = [] {
         didSet {
             let uniqueExhibits = Self.removingDuplicates(from: exhibits)
@@ -58,6 +60,12 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             )
             for card in cardByIdentifier.values where indexByIdentifier[card.identifier] == nil {
                 removeCard(card)
+            }
+            if let floatingHeaderIdentifier, indexByIdentifier[floatingHeaderIdentifier] == nil {
+                removeFloatingHeader()
+            }
+            if let scrollTarget, indexByIdentifier[scrollTarget.identifier] == nil {
+                removeScrollTarget()
             }
             updateCards()
             invalidatePageLayout()
@@ -132,6 +140,9 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     }
 
     private func disclosureButtonWasClicked(for identifier: ExhibitIdentifier) {
+        // From here on it is the header under the pointer that has to stay in place.
+        removeScrollTarget()
+        clickedIdentifier = identifier
         let isExpanded = !isExpanded(identifier)
         setExpanded(isExpanded, for: identifier)
         onExpansionChange?([identifier], isExpanded)
@@ -141,7 +152,10 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
 
     /// The color behind the cards.
     public var backgroundColor: NSColor = .textBackgroundColor {
-        didSet { scrollView.backgroundColor = backgroundColor }
+        didSet {
+            scrollView.backgroundColor = backgroundColor
+            updateFloatingBackground()
+        }
     }
 
     /// The color of the cards, on top of the background; it may be translucent.
@@ -150,6 +164,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             for card in cardByIdentifier.values {
                 card.view.platterView.backgroundColor = cardBackgroundColor
             }
+            updateFloatingBackground()
         }
     }
 
@@ -171,6 +186,22 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         documentView.layoutHandler = { [weak self] in
             self?.layoutPage()
         }
+        documentView.clipViewChangeHandler = { [weak self] in
+            self?.clipViewDidChange()
+        }
+        documentView.frameHandler = { [weak self] time in
+            self?.advanceScrollAnimation(to: time)
+        }
+
+        scrollView.addFloatingSubview(floatingHeaderView, for: .vertical)
+        floatingHeaderView.isHidden = true
+        // It lies beside the page, not in it. Clicks on its title are for the page, as those on a card are.
+        floatingHeaderView.nextResponder = documentView
+        floatingHeaderView.onDisclosureClick = { [weak self] _ in
+            guard let self, let floatingHeaderIdentifier else { return }
+            disclosureButtonWasClicked(for: floatingHeaderIdentifier)
+        }
+        updateFloatingBackground()
     }
 
     @available(*, unavailable)
@@ -183,6 +214,11 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         scrollView.frame = view.bounds
         scrollView.autoresizingMask = [.width, .height]
         view.addSubview(scrollView)
+    }
+
+    public override func viewDidDisappear() {
+        super.viewDidDisappear()
+        finishScrollAnimation()
     }
 
     // MARK: - Cards
@@ -211,15 +247,20 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         if !isExpanded {
             removeContent(of: card)
         }
-        card.view.update(
-            .init(
-                title: exhibit.title,
-                subtitle: exhibit.subtitle,
-                icon: exhibit.icon,
-                toolTip: exhibit.toolTip,
-                isExpanded: isExpanded,
-                controls: card.headerControls
-            )
+        card.view.update(headerConfiguration(for: exhibit, controls: card.headerControls))
+    }
+
+    private func headerConfiguration(
+        for exhibit: Exhibit<ExhibitIdentifier>,
+        controls: [NSView]
+    ) -> ExhibitHeaderView.Configuration {
+        .init(
+            title: exhibit.title,
+            subtitle: exhibit.subtitle,
+            icon: exhibit.icon,
+            toolTip: exhibit.toolTip,
+            isExpanded: expansion.isExpanded(expansionItem(for: exhibit)),
+            controls: controls
         )
     }
 
@@ -337,10 +378,25 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         return layout
     }
 
+    /// Where the page's last layout put the cards, and for which exhibits.
+    private struct PlacedPage {
+        var layout: ExhibitGalleryLayout
+        var exhibits: [Exhibit<ExhibitIdentifier>]
+        var visibleIndices: Range<Int>
+        var layoutComputationCount: Int
+    }
+
+    private var placedPage: PlacedPage?
+
+    /// How often one layout goes over the page at most. Heights settle long before; this ends what the
+    /// limit in `takeReportedHeight(of:)` lets through when many cards take turns.
+    private static var maximumPassCount: Int { 20 }
+
     /// Lays out the page.
     ///
-    /// Text only knows its height once it has its width, so when the content reports new heights the
-    /// page is laid out a second time at once. What changes after that waits for the next layout,
+    /// Text only knows its height once it has its width, and cards lower than estimated make room for
+    /// others, so the page is laid out again at once until no content reports a new height: in between,
+    /// the user would see cards jump. Should that not come to an end, the rest waits for the next layout,
     /// which still counts as the same one for `takeReportedHeight(of:)`: this is what ends the
     /// layouts that content keeps causing. Content that hears which part of it is on screen may answer
     /// with a height as well, so that belongs to the pass.
@@ -358,15 +414,29 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         }
         isContinuingLayout = false
 
-        for isLastPass in [false, true] {
+        let scrollStart = takeScrollStart()
+        for passIndex in 0 ..< Self.maximumPassCount {
+            // Content is host code, which may set other exhibits than the ones laid out here.
+            let exhibits = exhibits
             let layout = updateDocumentSize()
+            scroll(from: scrollStart, in: layout)
             showCards(with: layout)
             layOutContent()
-            // Where the cards are is out of date when another pass follows.
-            if pageLayout != nil || isLastPass {
+
+            // Where the cards are is out of date when another pass follows. A target inside content
+            // that was only made now can turn out to be elsewhere.
+            var isInPlace = pageLayout != nil && isScrolled(from: scrollStart, in: layout)
+            if isInPlace || passIndex == Self.maximumPassCount - 1 {
                 reportVisibleRects()
+                isInPlace = isInPlace && pageLayout != nil
             }
-            if pageLayout != nil { break }
+            placedPage = PlacedPage(
+                layout: layout,
+                exhibits: exhibits,
+                visibleIndices: layout.indices(intersecting: viewport),
+                layoutComputationCount: layoutComputationCount
+            )
+            if isInPlace { break }
         }
 
         if pageLayout == nil {
@@ -374,6 +444,11 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             documentView.setNeedsPageLayout()
         }
         removeFarCards()
+        updateFloatingHeader()
+        scrollAnimationDidReachLayout()
+        laidOutClipBounds = scrollView.contentView.bounds
+        laidOutContentInsets = scrollView.contentInsets
+        hasViewportChangedSize = false
     }
 
     /// Makes the document as high as its cards, or as the viewport if that is higher. AppKit scrolls
@@ -471,6 +546,405 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         let shownRect = containerView.convert(pageRect, from: documentView).intersection(containerView.bounds)
         let visibleRect = contentView.convert(shownRect, from: containerView).intersection(contentView.bounds)
         return visibleRect.isEmpty ? .zero : visibleRect
+    }
+
+    // MARK: - Floating header
+
+    /// Stands in for the header of the card that the top of the viewport is in.
+    ///
+    /// The scroll view keeps it in a container that begins below the content insets and does not scroll
+    /// vertically, so its y is the distance from the top of the viewport, whatever covers the page above
+    /// that.
+    let floatingHeaderView = ExhibitHeaderView()
+
+    /// The card whose header floats or, while none does, the last one whose header did. Its controls are
+    /// kept until another card needs the floating header.
+    private var floatingHeaderIdentifier: ExhibitIdentifier?
+
+    private var floatingHeaderControls: [NSView] = []
+
+    private func updateFloatingBackground() {
+        floatingHeaderView.floatingBackground = .init(pageColor: backgroundColor, cardColor: cardBackgroundColor)
+    }
+
+    private func updateFloatingHeader() {
+        let isFloating = showFloatingHeader()
+        floatingHeaderView.isHidden = !isFloating
+        for card in cardByIdentifier.values {
+            card.view.isHeaderFloating = isFloating && card.identifier == floatingHeaderIdentifier
+        }
+    }
+
+    /// Returns `false` when no header should float.
+    private func showFloatingHeader() -> Bool {
+        guard let placedPage, let floatingHeader = placedPage.layout.floatingHeader(viewportTop: viewport.lowerBound)
+        else { return false }
+        let identifier = placedPage.exhibits[floatingHeader.index].id
+        guard let exhibit = exhibit(for: identifier) else { return false }
+
+        if floatingHeaderIdentifier != identifier {
+            floatingHeaderIdentifier = identifier
+            let controls = exhibit.makeHeaderControls()
+            // The host may have taken the card away while it made the controls.
+            guard floatingHeaderIdentifier == identifier else { return false }
+            floatingHeaderControls = controls
+        }
+        let cardFrame = placedPage.layout.cardFrames[floatingHeader.index]
+        floatingHeaderView.update(headerConfiguration(for: exhibit, controls: floatingHeaderControls))
+        floatingHeaderView.frame = NSRect(
+            x: cardFrame.minX,
+            y: floatingHeader.offset,
+            width: cardFrame.width,
+            height: Self.metrics.headerHeight
+        )
+        // It is outside of the views being laid out.
+        floatingHeaderView.layoutSubtreeIfNeeded()
+        return true
+    }
+
+    private func removeFloatingHeader() {
+        floatingHeaderIdentifier = nil
+        floatingHeaderControls = []
+        floatingHeaderView.isHidden = true
+        floatingHeaderView.update(.init())
+    }
+
+    // MARK: - Scrolling
+
+    private static var metrics: ExhibitGalleryMetrics { .init() }
+
+    /// How much of the page has to show above and below a card for it to count as on screen.
+    private static var exhibitScrollMargin: CGFloat { 20 }
+
+    /// What the viewport was sent to. It stays in force, and every layout meets it again, until the user
+    /// scrolls: most cards on the way there, and often the target itself, only have an estimated height
+    /// when it is set.
+    private struct ScrollTarget {
+        let identifier: ExhibitIdentifier
+
+        /// In the coordinates of the content's view; `nil` for the whole card.
+        let contentRect: NSRect?
+
+        var placement: ExhibitScrollPlacement
+        let isAnimated: Bool
+
+        /// From the top of the card to that of the viewport, once a layout has met the target. While
+        /// that still shows the target, the card stays there.
+        var viewportOffset: CGFloat?
+    }
+
+    private var scrollTarget: ScrollTarget?
+
+    /// Scrolls to a card.
+    ///
+    /// The card stays there while the heights of the cards become known and the page changes size, until
+    /// the user scrolls. An animated scroll is one only over less than the height of the page, and when
+    /// the user has not asked for reduced motion. An unknown identifier is ignored.
+    public func scrollToExhibit(
+        _ identifier: ExhibitIdentifier,
+        placement: ExhibitScrollPlacement = .minimal,
+        animated: Bool = false
+    ) {
+        setScrollTarget(
+            .init(identifier: identifier, contentRect: nil, placement: placement, isAnimated: animated)
+        )
+    }
+
+    /// Scrolls to a part of a card's content, and expands the card first if it is collapsed.
+    ///
+    /// `contentRect` is in the coordinates of the content's view. Otherwise the same as
+    /// `scrollToExhibit(_:placement:animated:)`.
+    public func scrollToVisible(
+        _ contentRect: NSRect,
+        inExhibit identifier: ExhibitIdentifier,
+        placement: ExhibitScrollPlacement = .minimal,
+        animated: Bool = false
+    ) {
+        guard indexByIdentifier[identifier] != nil else { return }
+        if !isExpanded(identifier) {
+            setExpanded(true, for: identifier)
+        }
+        setScrollTarget(
+            .init(
+                identifier: identifier,
+                contentRect: contentRect.standardized,
+                placement: placement,
+                isAnimated: animated
+            )
+        )
+    }
+
+    private func setScrollTarget(_ target: ScrollTarget) {
+        guard indexByIdentifier[target.identifier] != nil else { return }
+        removeScrollTarget()
+        scrollTarget = target
+        documentView.setNeedsPageLayout()
+    }
+
+    private func removeScrollTarget() {
+        scrollTarget = nil
+        removeScrollAnimation()
+    }
+
+    /// The part of the page that shows and that nothing covers.
+    private var viewport: Range<CGFloat> {
+        let clipBounds = scrollView.contentView.bounds
+        let contentInsets = scrollView.contentInsets
+        let top = clipBounds.minY + contentInsets.top
+        return top ..< max(clipBounds.maxY - contentInsets.bottom, top)
+    }
+
+    /// The part of the page a target has to be in, for a viewport of this height with its top at 0.
+    private func targetRoom(for target: ScrollTarget, viewportHeight: CGFloat) -> Range<CGFloat> {
+        // Also right while no header floats: content lies below the card's own, which is as high.
+        let topMargin = target.contentRect == nil ? Self.exhibitScrollMargin : Self.metrics.headerHeight
+        let bottomMargin = target.contentRect == nil ? Self.exhibitScrollMargin : 0
+        return min(topMargin, viewportHeight / 2) ..< viewportHeight - min(bottomMargin, viewportHeight / 2)
+    }
+
+    private func pageRange(of target: ScrollTarget, cardFrame: CGRect) -> Range<CGFloat> {
+        guard let contentRect = target.contentRect, isExpanded(target.identifier) else {
+            return cardFrame.minY ..< cardFrame.maxY
+        }
+        let contentTop = cardFrame.minY + Self.metrics.headerHeight
+        let contentHeight = cardFrame.height - Self.metrics.headerHeight - Self.metrics.contentInset
+
+        // The card may not be laid out yet, so its views cannot convert this.
+        let contentView = cardByIdentifier[target.identifier]?.view.contentView
+        let contentOrigin = contentView?.bounds.minY ?? 0
+        let top = contentView?.isFlipped ?? true
+            ? contentRect.minY - contentOrigin
+            : contentHeight - (contentRect.maxY - contentOrigin)
+        // Past the height known so far, the end of the card has to do: it brings the content on screen,
+        // which then reports its height.
+        func position(at y: CGFloat) -> CGFloat {
+            contentTop + min(max(y, 0), contentHeight)
+        }
+        return position(at: top) ..< position(at: top + contentRect.height)
+    }
+
+    // MARK: Keeping the page in place
+
+    /// What the viewport shows before a layout moves the cards.
+    private struct ScrollStart {
+        var viewportTop: CGFloat
+        /// The card to keep in place.
+        var anchor: (identifier: ExhibitIdentifier, position: ExhibitGalleryLayout.CardAnchor)?
+        /// `layoutComputationCount` for where the cards are so far; `nil` when there are none yet.
+        var layoutComputationCount: Int?
+    }
+
+    /// The card whose disclosure button was clicked since the last layout.
+    private var clickedIdentifier: ExhibitIdentifier?
+
+    private func takeScrollStart() -> ScrollStart {
+        defer { clickedIdentifier = nil }
+        let viewport = viewport
+        var start = ScrollStart(
+            viewportTop: viewport.lowerBound,
+            layoutComputationCount: placedPage?.layoutComputationCount
+        )
+        if let placedPage, let anchorIndex = anchorIndex(in: placedPage) {
+            start.anchor = (
+                placedPage.exhibits[anchorIndex].id,
+                placedPage.layout.anchor(toCardAt: anchorIndex, viewportTop: viewport.lowerBound)
+            )
+        }
+        return start
+    }
+
+    /// The card that stays in place when the page changes: the one that was clicked or else the first
+    /// one on screen, or the next one after it that is still there.
+    private func anchorIndex(in placedPage: PlacedPage) -> Int? {
+        let index: Int
+        if let clickedIndex = clickedIdentifier.flatMap({ identifier in
+            placedPage.exhibits.firstIndex { $0.id == identifier }
+        }) {
+            index = clickedIndex
+        } else {
+            let viewport = viewport
+            // At its very top the page stays there, so that new cards above the others are seen.
+            guard viewport.lowerBound > 0 else { return nil }
+            let visibleIndices = placedPage.layout.indices(intersecting: viewport)
+            // A card that has just come in from above has only an estimated height, or content that is made
+            // anew. What the user already sees below it must not move when that changes.
+            let indicesOnScreenBefore = visibleIndices.clamped(to: placedPage.visibleIndices)
+            index = indicesOnScreenBefore.first ?? visibleIndices.lowerBound
+        }
+        return placedPage.exhibits.indices[index...].first { indexByIdentifier[placedPage.exhibits[$0].id] != nil }
+    }
+
+    /// Moves the viewport to the target or, when the cards have moved, along with the one to keep in place.
+    private func scroll(from start: ScrollStart, in layout: ExhibitGalleryLayout) {
+        guard let position = scrollPosition(from: start, in: layout), position != viewport.lowerBound else { return }
+        let clipView = scrollView.contentView
+        clipView.scroll(to: NSPoint(x: clipView.bounds.minX, y: position - scrollView.contentInsets.top))
+        scrollView.reflectScrolledClipView(clipView)
+    }
+
+    private func isScrolled(from start: ScrollStart, in layout: ExhibitGalleryLayout) -> Bool {
+        guard let position = scrollPosition(from: start, in: layout) else { return true }
+        return abs(position - viewport.lowerBound) < 0.5
+    }
+
+    /// Where the top of the viewport belongs, or `nil` when it can stay where it is.
+    ///
+    /// While no card has moved, nothing is asked for: a page the user has pulled past its end would
+    /// snap back. Moving the viewport during a scroll is safe otherwise. AppKit goes on from where it finds
+    /// the page, as long as the scroll runs on the main thread (see `ExhibitGalleryDocumentView`).
+    private func scrollPosition(from start: ScrollStart, in layout: ExhibitGalleryLayout) -> CGFloat? {
+        var anchoredPosition: CGFloat?
+        if start.layoutComputationCount != layoutComputationCount,
+           let anchor = start.anchor, let index = indexByIdentifier[anchor.identifier] {
+            anchoredPosition = scrollablePosition(
+                layout.viewportTop(keeping: anchor.position, ofCardAt: index),
+                in: layout
+            )
+        }
+        guard let scrollTarget, let index = indexByIdentifier[scrollTarget.identifier] else {
+            return anchoredPosition
+        }
+        return meetScrollTarget(
+            scrollTarget,
+            cardFrame: layout.cardFrames[index],
+            from: anchoredPosition ?? start.viewportTop,
+            in: layout
+        )
+    }
+
+    /// The nearest position the page can scroll to, on whole pixels.
+    private func scrollablePosition(_ position: CGFloat, in layout: ExhibitGalleryLayout) -> CGFloat {
+        let viewport = viewport
+        let range = layout.scrollableRange(viewportHeight: viewport.upperBound - viewport.lowerBound)
+        return roundedToPixels(min(max(position, range.lowerBound), range.upperBound))
+    }
+
+    private func roundedToPixels(_ position: CGFloat) -> CGFloat {
+        let scale = documentView.window?.backingScaleFactor ?? 2
+        return (position * scale).rounded() / scale
+    }
+
+    /// The position that meets the target or, while the scroll there is animated, the next one on the way.
+    /// `currentPosition` is the one that leaves what is on screen where it is.
+    private func meetScrollTarget(
+        _ target: ScrollTarget,
+        cardFrame: CGRect,
+        from currentPosition: CGFloat,
+        in layout: ExhibitGalleryLayout
+    ) -> CGFloat {
+        let viewport = viewport
+        let viewportHeight = viewport.upperBound - viewport.lowerBound
+        let room = targetRoom(for: target, viewportHeight: viewportHeight)
+        let previousDestination = target.viewportOffset.map { cardFrame.minY + $0 } ?? currentPosition
+        let distance = ExhibitGalleryLayout.scrollDistance(
+            toShow: pageRange(of: target, cardFrame: cardFrame),
+            in: previousDestination + room.lowerBound ..< previousDestination + room.upperBound,
+            placement: target.placement
+        )
+        let destination = scrollablePosition(previousDestination + distance, in: layout)
+
+        if target.viewportOffset == nil {
+            if target.placement == .centeredIfNeeded {
+                // Decided once: what had to be centered stays so, what was on screen only stays there.
+                scrollTarget?.placement = distance == 0 ? .minimal : .centered
+            }
+            let animatedDistance = abs(destination - currentPosition)
+            if target.isAnimated, placedPage != nil, animatedDistance >= 0.5, animatedDistance < viewportHeight,
+               canAnimateScrolling() {
+                scrollAnimation = ScrollAnimation()
+                documentView.startReceivingFrames()
+            }
+        }
+        scrollTarget?.viewportOffset = destination - cardFrame.minY
+
+        guard let scrollAnimation else { return destination }
+        return roundedToPixels(destination + (currentPosition - destination) * scrollAnimation.remainingFraction)
+    }
+
+    // MARK: Scrolling by the user
+
+    /// The clip view as the last layout left it.
+    private var laidOutClipBounds = NSRect.zero
+    private var laidOutContentInsets = NSEdgeInsets()
+
+    /// Whether the clip view or its insets changed size since the last layout. AppKit then moves the page to
+    /// fit, which is no scrolling by the user.
+    private var hasViewportChangedSize = false
+
+    /// Not called for what the layout itself does to the clip view.
+    private func clipViewDidChange() {
+        let clipBounds = scrollView.contentView.bounds
+        if clipBounds.size != laidOutClipBounds.size
+            || !NSEdgeInsetsEqual(scrollView.contentInsets, laidOutContentInsets) {
+            hasViewportChangedSize = true
+        }
+        if !hasViewportChangedSize, clipBounds.origin != laidOutClipBounds.origin {
+            removeScrollTarget()
+        }
+    }
+
+    // MARK: Animation
+
+    /// The way to `scrollTarget`, taken in steps: every frame covers part of what is left of it. So
+    /// it does not matter when the target or the cards on screen move in between.
+    private struct ScrollAnimation {
+        static var duration: TimeInterval { 0.25 }
+
+        /// The time of the first frame.
+        var startTime: TimeInterval?
+
+        /// How much of the way the latest frame has covered, from 0 to 1.
+        var progress: CGFloat = 0
+
+        /// The same for the last layout.
+        var laidOutProgress: CGFloat = 0
+
+        /// How much is left of what was left in the last layout.
+        var remainingFraction: CGFloat {
+            laidOutProgress < 1 ? (1 - progress) / (1 - laidOutProgress) : 0
+        }
+    }
+
+    private var scrollAnimation: ScrollAnimation?
+
+    /// Whether an animation would be seen, and is welcome. Tests replace it.
+    lazy var canAnimateScrolling: () -> Bool = { [weak self] in
+        guard let window = self?.documentView.window else { return false }
+        return window.isVisible
+            && window.occlusionState.contains(.visible)
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    private func advanceScrollAnimation(to time: TimeInterval) {
+        guard var animation = scrollAnimation else { return }
+        let startTime = animation.startTime ?? time
+        let elapsedFraction = min(max((time - startTime) / ScrollAnimation.duration, 0), 1)
+        animation.startTime = startTime
+        // Starts and ends slowly.
+        animation.progress = elapsedFraction * elapsedFraction * (3 - 2 * elapsedFraction)
+        scrollAnimation = animation
+        documentView.setNeedsPageLayout()
+    }
+
+    private func scrollAnimationDidReachLayout() {
+        guard let progress = scrollAnimation?.progress else { return }
+        if progress >= 1 {
+            removeScrollAnimation()
+        } else {
+            scrollAnimation?.laidOutProgress = progress
+        }
+    }
+
+    /// Goes the rest of the way in the next layout. There are no frames for a view off screen.
+    private func finishScrollAnimation() {
+        guard scrollAnimation != nil else { return }
+        removeScrollAnimation()
+        documentView.setNeedsPageLayout()
+    }
+
+    private func removeScrollAnimation() {
+        scrollAnimation = nil
+        documentView.stopReceivingFrames()
     }
 
     // MARK: - Cards off screen

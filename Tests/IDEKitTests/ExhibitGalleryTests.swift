@@ -1499,6 +1499,673 @@ extension ExhibitGalleryTests {
             #expect(try cardView(0).platterView.backgroundColor == .systemBrown)
         }
 
+        // MARK: Floating header
+
+        private var floatingHeaderView: ExhibitHeaderView { gallery.floatingHeaderView }
+
+        /// Of the part of the page that nothing covers.
+        private var viewportTop: CGFloat { clipView.bounds.minY + gallery.scrollView.contentInsets.top }
+
+        private var viewportHeight: CGFloat {
+            clipView.bounds.height - gallery.scrollView.contentInsets.top - gallery.scrollView.contentInsets.bottom
+        }
+
+        /// How far the card's top is below the viewport's.
+        private func offset(ofCard identifier: Int) throws -> CGFloat {
+            try cardView(identifier).frame.minY - viewportTop
+        }
+
+        /// How far the card's middle is from the viewport's.
+        private func distanceFromMiddle(ofCard identifier: Int) throws -> CGFloat {
+            try cardView(identifier).frame.midY - viewportTop - viewportHeight / 2
+        }
+
+        @Test("The header of a card scrolled halfway out floats at the top, in line with the card, and leaves with its end")
+        func floatingHeader() throws {
+            gallery.exhibits = exhibits(0 ..< 3, estimatedContentHeight: 1000)
+            showGallery()
+            #expect(floatingHeaderView.isHidden)
+
+            // The first card is at 10–1055, the second starts at 1069.
+            let cardWidth = clipView.bounds.width - 20
+            for (y, headerY) in [(300, 300), (999, 999), (1019, 999)] as [(CGFloat, CGFloat)] {
+                scroll(to: y)
+                #expect(!floatingHeaderView.isHidden)
+                #expect(floatingHeaderView.configuration.title == "0")
+                #expect(
+                    floatingHeaderView.convert(floatingHeaderView.bounds, to: documentView)
+                        == NSRect(x: 10, y: headerY, width: cardWidth, height: 36)
+                )
+                #expect(floatingHeaderView.disclosureButton.frame == (try cardView(0).headerView.disclosureButton.frame))
+                #expect(cardViews.filter(\.isHeaderFloating).map(\.headerView.configuration.title) == ["0"])
+            }
+
+            for y in [1060, 10] as [CGFloat] {
+                scroll(to: y)
+                #expect(floatingHeaderView.isHidden)
+                #expect(cardViews.allSatisfy { !$0.isHeaderFloating })
+            }
+
+            scroll(to: 1100)
+            #expect(floatingHeaderView.configuration.title == "1")
+            #expect(try !cardView(0).isHeaderFloating)
+            #expect(try cardView(1).isHeaderFloating)
+        }
+
+        @Test("The header of a collapsed card does not float")
+        func collapsedCardWithoutFloatingHeader() throws {
+            gallery.exhibits = [exhibit(0, isInitiallyExpanded: false)] + exhibits(1 ..< 5)
+            showGallery()
+            scroll(to: 20)
+            #expect(floatingHeaderView.isHidden)
+            #expect(try !cardView(0).isHeaderFloating)
+        }
+
+        @Test("Under a toolbar the header floats below it")
+        func floatingHeaderUnderToolbar() throws {
+            windowHost.window.styleMask.insert(.fullSizeContentView)
+            windowHost.window.toolbar = NSToolbar(identifier: "ExhibitGalleryTests")
+            gallery.exhibits = exhibits(0 ..< 3, estimatedContentHeight: 1000)
+            showGallery()
+            windowHost.layout()
+            let topInset = gallery.scrollView.contentInsets.top
+            try #require(topInset > 0)
+
+            // The viewport's top is inside the card, but the clip view's is not yet.
+            scroll(to: 9 - topInset + 2)
+            #expect(viewportTop == 11)
+            #expect(!floatingHeaderView.isHidden)
+            scroll(to: 300)
+            #expect(floatingHeaderView.convert(floatingHeaderView.bounds, to: gallery.scrollView).minY == topInset)
+        }
+
+        @Test("The floating header is opaque and follows the colors and values of its card")
+        func floatingHeaderAppearance() throws {
+            gallery.exhibits = exhibits(0 ..< 3)
+            showGallery()
+            scroll(to: 100)
+            #expect(
+                floatingHeaderView.floatingBackground
+                    == .init(pageColor: .textBackgroundColor, cardColor: .quaternarySystemFill)
+            )
+
+            gallery.backgroundColor = .windowBackgroundColor
+            gallery.cardBackgroundColor = .systemBrown
+            #expect(
+                floatingHeaderView.floatingBackground
+                    == .init(pageColor: .windowBackgroundColor, cardColor: .systemBrown)
+            )
+
+            var updatedExhibit = exhibit(0)
+            updatedExhibit.title = "main"
+            updatedExhibit.subtitle = "3 references"
+            updatedExhibit.toolTip = "0x100004A10"
+            gallery.exhibits[0] = updatedExhibit
+            windowHost.layout()
+            #expect(floatingHeaderView.configuration.title == "main")
+            #expect(floatingHeaderView.configuration.subtitle == "3 references")
+            #expect(floatingHeaderView.toolTip == "0x100004A10")
+        }
+
+        @Test("Clicks on the floating header reach its button and controls, others the page")
+        func clicksOnFloatingHeader() throws {
+            var floatingExhibit = exhibit(0)
+            floatingExhibit.makeHeaderControls = { [makeControl(width: 20)] }
+            gallery.exhibits = [floatingExhibit] + exhibits(1 ..< 3)
+            showGallery()
+            scroll(to: 100)
+
+            func hitView(at point: NSPoint) -> NSView? {
+                windowHost.window.contentView?.superview.flatMap { frameView in
+                    frameView.hitTest(floatingHeaderView.convert(point, to: frameView.superview))
+                }
+            }
+            let button = floatingHeaderView.disclosureButton
+            let control = try #require(floatingHeaderView.configuration.controls.first)
+            #expect(hitView(at: NSPoint(x: button.frame.midX, y: button.frame.midY))?.isDescendant(of: button) == true)
+            #expect(hitView(at: control.convert(NSPoint(x: 10, y: 10), to: floatingHeaderView)) === control)
+            #expect(hitView(at: NSPoint(x: 200, y: 18)) === floatingHeaderView)
+            #expect(floatingHeaderView.nextResponder === documentView)
+        }
+
+        @Test("A click on the button of the floating header collapses the card, whose top is then where the header was")
+        func collapsingFromFloatingHeader() throws {
+            gallery.exhibits = exhibits(0 ..< 4, estimatedContentHeight: 1000)
+            showGallery()
+            var changes: [String] = []
+            gallery.onExpansionChange = { changes.append("\($0) \($1)") }
+            scroll(to: 1500)
+            #expect(floatingHeaderView.configuration.title == "1")
+
+            let button = floatingHeaderView.disclosureButton
+            #expect(button.sendAction(button.action, to: button.target))
+            windowHost.layout()
+
+            #expect(changes == ["[1] false"])
+            #expect(try cardView(1).frame.height == 36)
+            #expect(try offset(ofCard: 1) == 0)
+            #expect(floatingHeaderView.isHidden)
+            #expect(try !cardView(1).isHeaderFloating)
+
+            try clickDisclosureButton(ofCard: 1)
+            #expect(try offset(ofCard: 1) == 0)
+        }
+
+        @Test("The floating header has controls of its own, made when it moves to another card")
+        func floatingHeaderControls() throws {
+            var controlsByIdentifier: [Int: [NSView]] = [:]
+            gallery.exhibits = (0 ..< 3).map { identifier in
+                var exhibit = exhibit(identifier)
+                exhibit.makeHeaderControls = {
+                    let control = makeControl(width: 20)
+                    controlsByIdentifier[identifier, default: []].append(control)
+                    return [control]
+                }
+                return exhibit
+            }
+            showGallery()
+            #expect(controlsByIdentifier[0]?.count == 1)
+
+            // Out and back again, and over the gap between the cards.
+            for y in [100, 101, 0, 100, 5, 456, 100] as [CGFloat] {
+                scroll(to: y)
+            }
+            #expect(controlsByIdentifier[0]?.count == 2)
+            #expect(try cardView(0).headerView.configuration.controls == controlsByIdentifier[0]?.prefix(1).map { $0 })
+            #expect(floatingHeaderView.configuration.controls == controlsByIdentifier[0]?.suffix(1).map { $0 })
+
+            scroll(to: 600)
+            #expect(controlsByIdentifier[1]?.count == 2)
+            #expect(floatingHeaderView.configuration.controls == controlsByIdentifier[1]?.suffix(1).map { $0 })
+            #expect(controlsByIdentifier[0]?.last?.superview == nil)
+
+            gallery.exhibits.removeAll { $0.id == 1 }
+            #expect(floatingHeaderView.isHidden)
+            #expect(controlsByIdentifier[1]?.last?.superview == nil)
+        }
+
+        @Test("VoiceOver finds the button of a floating header once, and the title only on the card")
+        func accessibilityOfFloatingHeader() {
+            gallery.exhibits = exhibits(0 ..< 3)
+            showGallery()
+            scroll(to: 100)
+
+            var labels: [String] = []
+            var texts: [String] = []
+            func visit(_ element: Any) {
+                guard let element = element as? any NSAccessibilityProtocol else { return }
+                labels.append(element.accessibilityLabel() ?? "")
+                if element.accessibilityRole() == .staticText {
+                    texts.append(element.accessibilityValue() as? String ?? "")
+                }
+                NSAccessibility.unignoredChildren(from: element.accessibilityChildren() ?? []).forEach(visit)
+            }
+            visit(gallery.scrollView)
+            #expect(labels.count { $0 == "0" } == 1)
+            #expect(labels.count { $0 == "Collapse 0" } == 1)
+            #expect(!texts.contains("0"))
+            #expect(texts.contains("1"))
+        }
+
+        @Test("The page scrolls together with its layout, not ahead of it on another thread")
+        func scrollingOnMainThread() {
+            // The floating header would lag behind the page.
+            #expect(!ExhibitGalleryDocumentView.isCompatibleWithResponsiveScrolling)
+        }
+
+        // MARK: Keeping the page in place
+
+        @Test("A click leaves the header it was on in place, whatever else changes with it")
+        func headerUnderTheCursor() throws {
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            showGallery()
+            // Cards are 159 apart; card 6 is the first on screen.
+            scroll(to: 1000)
+            gallery.onExpansionChange = { [gallery] _, isExpanded in
+                gallery.setExpanded(isExpanded, for: 6)
+                gallery.setExpanded(isExpanded, for: 7)
+            }
+            for _ in 0 ..< 2 {
+                let offset = try offset(ofCard: 8)
+                #expect(offset > 200)
+                try clickDisclosureButton(ofCard: 8)
+                #expect(try self.offset(ofCard: 8) == offset)
+            }
+        }
+
+        @Test("Where the page is too short to keep a card in place, it goes as far as it can")
+        func keepingInPlaceOnShortPage() throws {
+            gallery.exhibits = [exhibit(0, estimatedContentHeight: 1000), exhibit(1, estimatedContentHeight: 100)]
+            showGallery()
+            scroll(to: 300)
+            let button = floatingHeaderView.disclosureButton
+            #expect(button.sendAction(button.action, to: button.target))
+            windowHost.layout()
+            #expect(viewportTop == 0)
+        }
+
+        @Test("What is on screen stays when cards above it change, by code or because of their content")
+        func changesAboveTheViewport() throws {
+            gallery.exhibits = exhibits(0 ..< 50)
+            showGallery()
+            let content = try #require(gallery.contentViewController(for: 0))
+            scroll(to: 500)
+            #expect(try offset(ofCard: 1) == -31)
+
+            content.preferredContentSize.height = 600
+            settle(turnCount: 2)
+            #expect(try cardView(1).frame.minY == 669)
+            #expect(try offset(ofCard: 1) == -31)
+
+            gallery.setExpanded(false, for: 0)
+            windowHost.layout()
+            #expect(try cardView(1).frame.minY == 60)
+            #expect(try offset(ofCard: 1) == -31)
+
+            // Of a card that is collapsed itself, the header stays.
+            gallery.setAllExpanded(true)
+            windowHost.layout()
+            scroll(to: 10 * 459)
+            let topIdentifier = try #require(Int(floatingHeaderView.configuration.title))
+            gallery.setAllExpanded(false)
+            windowHost.layout()
+            #expect(try offset(ofCard: topIdentifier) == 0)
+        }
+
+        @Test("The card at the top of the viewport stays at its place when its own height changes", arguments: [200, 900] as [CGFloat])
+        func changedHeightOfCardAtTheTop(height: CGFloat) throws {
+            gallery.exhibits = exhibits(0 ..< 10)
+            showGallery()
+            scroll(to: 500)
+            let content = try #require(gallery.contentViewController(for: 1))
+            content.preferredContentSize.height = height
+            settle(turnCount: 2)
+            #expect(try cardView(1).frame.height == height + 45)
+            #expect(try offset(ofCard: 1) == -31)
+        }
+
+        @Test("At the very top the page stays there, so that new cards are seen")
+        func insertionAtTheTop() throws {
+            gallery.exhibits = exhibits(0 ..< 10)
+            showGallery()
+            gallery.exhibits.insert(exhibit(10), at: 0)
+            windowHost.layout()
+            #expect(viewportTop == 0)
+            #expect(cardTitles.first == "10")
+
+            scroll(to: 500)
+            #expect(try offset(ofCard: 0) == -31)
+            gallery.exhibits.insert(exhibit(11), at: 0)
+            windowHost.layout()
+            #expect(try offset(ofCard: 0) == -31)
+        }
+
+        @Test("When the card at the top goes away, the next one stays where it is")
+        func removalAtTheTop() throws {
+            gallery.exhibits = exhibits(0 ..< 10)
+            showGallery()
+            scroll(to: 500)
+            #expect(try offset(ofCard: 2) == 428)
+            gallery.exhibits.removeAll { $0.id == 1 }
+            windowHost.layout()
+            #expect(try offset(ofCard: 2) == 428)
+        }
+
+        @Test("Scrolling up into cards lower than estimated moves what was on screen by no more than was scrolled")
+        func scrollingUpIntoUnknownHeights() throws {
+            gallery.exhibits = (0 ..< 40).map { exhibit($0) { ContentViewController(height: 40) } }
+            showGallery()
+            scroll(to: 20 * 459)
+            for _ in 0 ..< 10 {
+                let identifier = try #require(
+                    cardViews.first { $0.frame.minY >= viewportTop }.flatMap { Int($0.headerView.configuration.title) }
+                )
+                let offset = try offset(ofCard: identifier)
+                scroll(to: clipView.bounds.minY - 100)
+                #expect(try self.offset(ofCard: identifier) == offset + 100)
+            }
+        }
+
+        @Test("One layout fills the viewport, however much lower than estimated the cards are")
+        func fillingTheViewportAtOnce() throws {
+            showGallery(height: 900)
+            gallery.exhibits = (0 ..< 60).map { exhibit($0) { ContentViewController(height: 40) } }
+            gallery.view.layoutSubtreeIfNeeded()
+
+            // Cards are 99 apart from 10 on.
+            let visibleCardViews = cardViews.filter { $0.frame.minY < 900 }
+            #expect(visibleCardViews.map(\.headerView.configuration.title) == (0 ..< 9).map(String.init))
+            #expect(visibleCardViews.map(\.frame.minY) == (0 ..< 9).map { 10 + CGFloat($0) * 99 })
+            #expect(visibleCardViews.allSatisfy { $0.contentView?.frame.height == 40 })
+        }
+
+        // MARK: Scrolling to a target
+
+        @Test(
+            "Scrolling to a card shows all of it, 20 points away from the edges unless the page ends there",
+            arguments: [
+                // Cards are 145 high and 159 apart; the viewport shows 500 points.
+                (0, 10, .minimal, 1265),
+                (3000, 10, .minimal, 1580),
+                (0, 10, .centered, 1422.5),
+                (0, 10, .centeredIfNeeded, 1422.5),
+                (1400, 10, .centered, 1422.5),
+                // On screen already.
+                (1400, 10, .minimal, 1400),
+                (1400, 10, .centeredIfNeeded, 1400),
+                // At the ends of the page.
+                (1400, 0, .minimal, 0),
+                (0, 19, .centered, 2690),
+            ] as [(CGFloat, Int, ExhibitScrollPlacement, CGFloat)]
+        )
+        func scrollingToExhibit(
+            y: CGFloat,
+            identifier: Int,
+            placement: ExhibitScrollPlacement,
+            expectedY: CGFloat
+        ) {
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            showGallery()
+            scroll(to: y)
+            gallery.scrollToExhibit(identifier, placement: placement)
+            windowHost.layout()
+            #expect(abs(viewportTop - expectedY) <= 0.5)
+        }
+
+        @Test("A target stays put while the heights of the cards become known", arguments: [.centered, .centeredIfNeeded] as [ExhibitScrollPlacement])
+        func targetWithChangingHeights(placement: ExhibitScrollPlacement) throws {
+            gallery.exhibits = (0 ..< 30).map { exhibit($0) { ContentViewController(height: 40) } }
+            showGallery()
+            gallery.scrollToExhibit(15, placement: placement)
+            windowHost.layout()
+            #expect(abs(try distanceFromMiddle(ofCard: 15)) <= 0.5)
+
+            for identifier in 13 ... 15 {
+                let content = try #require(gallery.contentViewController(for: identifier))
+                content.preferredContentSize.height = 90
+                settle(turnCount: 2)
+                #expect(abs(try distanceFromMiddle(ofCard: 15)) <= 0.5)
+            }
+
+            // A window that changes size is no scrolling by the user.
+            resize(width: 600, height: 300)
+            #expect(abs(try distanceFromMiddle(ofCard: 15)) <= 0.5)
+            resize(width: 420, height: 700)
+            #expect(abs(try distanceFromMiddle(ofCard: 15)) <= 0.5)
+        }
+
+        @Test("A target shown the shortest way stays on screen, and at its place while it is")
+        func minimalTargetWithChangingHeights() throws {
+            gallery.exhibits = (0 ..< 30).map { exhibit($0) { ContentViewController(height: 40) } }
+            showGallery()
+            gallery.scrollToExhibit(15)
+            windowHost.layout()
+            let offset = try offset(ofCard: 15)
+            #expect((20 ... 395).contains(offset))
+
+            try #require(gallery.contentViewController(for: 14)).preferredContentSize.height = 90
+            settle(turnCount: 2)
+            #expect(try self.offset(ofCard: 15) == offset)
+
+            // Now it needs more room than there is below it.
+            try #require(gallery.contentViewController(for: 15)).preferredContentSize.height = 400
+            settle(turnCount: 2)
+            #expect(try cardView(15).frame.maxY == viewportTop + 480)
+        }
+
+        @Test("Scrolling by the user ends the target")
+        func targetAfterScrolling() throws {
+            gallery.exhibits = exhibits(0 ..< 30, estimatedContentHeight: 100)
+            showGallery()
+            gallery.scrollToExhibit(15, placement: .centered)
+            windowHost.layout()
+            scroll(to: clipView.bounds.minY + 60)
+            #expect(abs(try distanceFromMiddle(ofCard: 15) + 60) <= 0.5)
+
+            resize(width: 500, height: 500)
+            gallery.setExpanded(false, for: 0)
+            windowHost.layout()
+            #expect(abs(try distanceFromMiddle(ofCard: 15) + 60) <= 0.5)
+        }
+
+        @Test("A click on a disclosure button ends the target")
+        func targetAfterClick() throws {
+            gallery.exhibits = exhibits(0 ..< 30, estimatedContentHeight: 100)
+            showGallery()
+            gallery.scrollToExhibit(15, placement: .centered)
+            windowHost.layout()
+            let offset = try offset(ofCard: 14)
+            try clickDisclosureButton(ofCard: 14)
+            #expect(try self.offset(ofCard: 14) == offset)
+        }
+
+        @Test("A target survives the toolbar going away")
+        func targetUnderToolbar() throws {
+            windowHost.window.styleMask.insert(.fullSizeContentView)
+            windowHost.window.toolbar = NSToolbar(identifier: "ExhibitGalleryTests")
+            gallery.exhibits = exhibits(0 ..< 30, estimatedContentHeight: 100)
+            gallery.scrollToExhibit(15, placement: .centered)
+            showGallery()
+            windowHost.layout()
+            try #require(gallery.scrollView.contentInsets.top > 0)
+            #expect(abs(try distanceFromMiddle(ofCard: 15)) <= 0.5)
+
+            windowHost.window.toolbar = nil
+            windowHost.window.styleMask.remove(.fullSizeContentView)
+            resize(width: 420, height: 500)
+            #expect(gallery.scrollView.contentInsets.top == 0)
+            #expect(abs(try distanceFromMiddle(ofCard: 15)) <= 0.5)
+        }
+
+        @Test(
+            "Scrolling to a part of the content keeps it clear of the floating header",
+            arguments: [
+                // The part is at 3105–3125 of the page.
+                (0, .minimal, 2625),
+                (3120, .minimal, 3069),
+                // On screen, but below the header.
+                (3080, .minimal, 3069),
+                (3000, .minimal, 3000),
+                (0, .centered, 2847),
+            ] as [(CGFloat, ExhibitScrollPlacement, CGFloat)],
+            [true, false]
+        )
+        func scrollingToContent(
+            scrollCase: (y: CGFloat, placement: ExhibitScrollPlacement, expectedY: CGFloat),
+            isFlipped: Bool
+        ) {
+            gallery.exhibits = (0 ..< 3).map { identifier in
+                exhibit(identifier, estimatedContentHeight: 2000) {
+                    VisibleRectObservingContentViewController(height: 2000, isFlipped: isFlipped)
+                }
+            }
+            showGallery()
+            scroll(to: scrollCase.y)
+            gallery.scrollToVisible(
+                NSRect(x: 0, y: isFlipped ? 1000 : 980, width: 10, height: 20),
+                inExhibit: 1,
+                placement: scrollCase.placement
+            )
+            windowHost.layout()
+            #expect(abs(viewportTop - scrollCase.expectedY) <= 0.5)
+        }
+
+        @Test("A part of content that turns out higher than estimated is reached in one layout", arguments: [true, false])
+        func scrollingToContentOfUnknownHeight(isFlipped: Bool) throws {
+            gallery.exhibits = (0 ..< 10).map { identifier in
+                exhibit(identifier, isInitiallyExpanded: false, estimatedContentHeight: 200) {
+                    VisibleRectObservingContentViewController(height: 3000, isFlipped: isFlipped)
+                }
+            }
+            showGallery()
+            var changeCount = 0
+            gallery.onExpansionChange = { _, _ in changeCount += 1 }
+
+            gallery.scrollToVisible(NSRect(x: 0, y: isFlipped ? 2500 : 480, width: 10, height: 20), inExhibit: 5)
+            gallery.view.layoutSubtreeIfNeeded()
+
+            #expect(gallery.isExpanded(5))
+            #expect(changeCount == 0)
+            #expect(try cardView(5).frame.height == 3045)
+            // The part starts 2536 below the top of the card, and ends at the bottom of the viewport.
+            #expect(try offset(ofCard: 5) == 500 - 2556)
+        }
+
+        @Test("A part of the content may be given from its lower corner")
+        func scrollingToRectOfNegativeSize() {
+            gallery.exhibits = (0 ..< 3).map { identifier in
+                exhibit(identifier) { VisibleRectObservingContentViewController(height: 2000) }
+            }
+            showGallery()
+            gallery.scrollToVisible(NSRect(x: 10, y: 1020, width: -10, height: -20), inExhibit: 0)
+            windowHost.layout()
+            // The part is at 1046–1066 of the page.
+            #expect(viewportTop == 566)
+        }
+
+        @Test("An unknown target is ignored, and one that is removed is given up")
+        func missingTarget() {
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            showGallery()
+            gallery.scrollToExhibit(99)
+            gallery.scrollToVisible(NSRect(x: 0, y: 50, width: 1, height: 1), inExhibit: 99)
+            windowHost.layout()
+            #expect(viewportTop == 0)
+            #expect(!gallery.isExpanded(99))
+
+            let allExhibits = gallery.exhibits
+            gallery.scrollToExhibit(10)
+            gallery.exhibits.remove(at: 10)
+            windowHost.layout()
+            gallery.exhibits = allExhibits
+            windowHost.layout()
+            #expect(viewportTop == 0)
+        }
+
+        @Test("A target set before there is a view counts in the first layout", arguments: [true, false])
+        func targetBeforeLoading(isAnimated: Bool) throws {
+            gallery.canAnimateScrolling = { true }
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            gallery.scrollToExhibit(10, placement: .centered, animated: isAnimated)
+            #expect(!gallery.isViewLoaded)
+            showGallery()
+            #expect(abs(try distanceFromMiddle(ofCard: 10)) <= 0.5)
+            #expect(!documentView.isReceivingFrames)
+            // The first cards of the page never were on screen.
+            #expect(!contentLog.identifiers.contains(0))
+        }
+
+        // MARK: Animated scrolling
+
+        /// Stands in for the display: nothing is drawn in a window that is not on screen.
+        private func showFrame(at time: TimeInterval) throws {
+            let frameHandler = try #require(documentView.frameHandler)
+            frameHandler(time)
+            windowHost.layout()
+        }
+
+        @Test("An animated scroll goes there over several frames, layouts in between or not")
+        func animatedScroll() throws {
+            gallery.canAnimateScrolling = { true }
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            showGallery()
+            gallery.scrollToExhibit(4, placement: .centered, animated: true)
+            windowHost.layout()
+            #expect(viewportTop == 0)
+            #expect(documentView.isReceivingFrames)
+
+            var positions: [CGFloat] = []
+            for time in stride(from: 100, through: 100.4, by: 0.05) {
+                try showFrame(at: time)
+                positions.append(viewportTop)
+                documentView.needsLayout = true
+                windowHost.layout()
+                #expect(viewportTop == positions.last)
+            }
+            #expect(positions == positions.sorted())
+            #expect(Set(positions).count >= 5)
+            #expect(positions.first == 0)
+            #expect(abs(try distanceFromMiddle(ofCard: 4)) <= 0.5)
+            #expect(!documentView.isReceivingFrames)
+        }
+
+        @Test("Heights that change during an animated scroll move nothing on screen, and the scroll still arrives")
+        func changedHeightDuringAnimatedScroll() throws {
+            gallery.canAnimateScrolling = { true }
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            showGallery()
+            scroll(to: 200)
+            gallery.scrollToExhibit(5, placement: .centered, animated: true)
+            windowHost.layout()
+            try showFrame(at: 100)
+            try showFrame(at: 100.1)
+
+            // Card 1 or 2 is at the top now, card 0 above it.
+            let topIdentifier = try #require(Int(floatingHeaderView.configuration.title))
+            let offset = try offset(ofCard: topIdentifier)
+            for identifier in [0, topIdentifier + 1] {
+                try #require(gallery.contentViewController(for: identifier)).preferredContentSize.height = 60
+                settle(turnCount: 2)
+                #expect(abs(try self.offset(ofCard: topIdentifier) - offset) <= 0.5)
+            }
+
+            try showFrame(at: 100.15)
+            #expect(try self.offset(ofCard: topIdentifier) < offset)
+            try showFrame(at: 101)
+            #expect(abs(try distanceFromMiddle(ofCard: 5)) <= 0.5)
+        }
+
+        @Test("Scrolling by the user stops an animated scroll")
+        func scrollingDuringAnimatedScroll() throws {
+            gallery.canAnimateScrolling = { true }
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            showGallery()
+            gallery.scrollToExhibit(4, placement: .centered, animated: true)
+            windowHost.layout()
+            try showFrame(at: 100)
+            try showFrame(at: 100.1)
+            scroll(to: 30)
+            #expect(!documentView.isReceivingFrames)
+            documentView.needsLayout = true
+            windowHost.layout()
+            #expect(viewportTop == 30)
+        }
+
+        @Test("A scroll further than the viewport is high, or without animations, goes there at once", arguments: [true, false])
+        func jump(canAnimate: Bool) throws {
+            gallery.canAnimateScrolling = { canAnimate }
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            showGallery()
+            let identifier = canAnimate ? 15 : 4
+            gallery.scrollToExhibit(identifier, placement: .centered, animated: true)
+            windowHost.layout()
+            #expect(abs(try distanceFromMiddle(ofCard: identifier)) <= 0.5)
+            #expect(!documentView.isReceivingFrames)
+        }
+
+        @Test("An animated scroll arrives at once when the page leaves the screen")
+        func disappearingDuringAnimatedScroll() throws {
+            gallery.canAnimateScrolling = { true }
+            gallery.exhibits = exhibits(0 ..< 20, estimatedContentHeight: 100)
+            showGallery()
+            gallery.scrollToExhibit(4, placement: .centered, animated: true)
+            windowHost.layout()
+            try showFrame(at: 100)
+            try showFrame(at: 100.1)
+
+            gallery.viewDidDisappear()
+            windowHost.layout()
+            #expect(!documentView.isReceivingFrames)
+            #expect(abs(try distanceFromMiddle(ofCard: 4)) <= 0.5)
+        }
+
+        @Test("Scrolls are not animated in a window that is not on screen")
+        func animationInHiddenWindow() {
+            showGallery()
+            #expect(!windowHost.window.isVisible)
+            #expect(!gallery.canAnimateScrolling())
+        }
+
         // MARK: Memory
 
         @Test("A gallery that goes away leaves nothing behind")

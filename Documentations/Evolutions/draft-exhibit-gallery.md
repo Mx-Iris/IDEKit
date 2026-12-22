@@ -57,6 +57,8 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
 - 子视图控制器的 `preferredContentSize` 变化时，父控制器会收到 `preferredContentSizeDidChange(for:)`（`NSViewController.h:220`，macOS 10.10 起）。内容上报高度可以直接用它，不必另造协议。
 - 实现时查明：这个通知要到下一轮 run loop 才发，而且会沿所有上级控制器往上发。所以布局期间不等它，每趟排完内容直接读 `preferredContentSize`；布局之外的高度变化晚一轮 run loop 生效。
 - 实现时查明：视图在自己的 `layout()` 里设 `needsLayout = true` 会被系统忽略，要留到下一轮 run loop 再设。
+- 实现时查明：响应式滚动由后台线程先移动 clip view 的图层，主线程之后才布局，浮动标题会晚一帧以上。文档视图因此退出响应式滚动（`isCompatibleWithResponsiveScrolling` 为 `false`），位置与布局一起上屏；代价是主线程繁忙时滚动跟着卡。
+- 实现时实测：`addFloatingSubview(_:for:)` 的容器从内缩之下开始，纵向不滚动，浮动标题的 y 就是它到视口顶的距离。
 - 实测（五千行，TextKit 2 的 `NSTextView` 去掉滚动视图、整高放进卡片）：
   - **只排可见部分，成立**：跳着滚时每次排 24–43 行；连续滚动会累积，最多见到 1846 行。
   - **高度和行的位置可信，不成立**：两者都靠已排过的行估计。总高 75000 估成 81526；就算给了准确总高，直接滚到底看到的是第 4562–4600 行，最后 400 行到不了；连续滚到接近末尾时会往回跳近 500 行。
@@ -104,13 +106,13 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
 | `Sources/IDEKit/Gallery/ExhibitHeaderView.swift` · `ExhibitHeaderView` | 新增 | 折叠按钮、图标、标题、副标题、控件组 | 卡片内与浮动共用一个类 | 2 |
 | `Sources/IDEKit/Gallery/ExhibitCardView.swift` · `ExhibitCardView` | 新增 | 底板、内容容器、选中环 | 一张卡片 | 2 |
 | `Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift` · `ExhibitGalleryDocumentView` | 新增 | 翻转的文档视图；`layout()` 转给控制器；键盘与鼠标入口；无障碍列表 | 承载布局与事件 | 3 |
-| `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` · `ExhibitGalleryViewController` | 新增 | 公开的控制器：差量、内容生命周期、两趟布局、滚动目标、焦点跟踪 | 主体 | 3–6 |
+| `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` · `ExhibitGalleryViewController` | 新增 | 公开的控制器：差量、内容生命周期、多趟布局、滚动目标、焦点跟踪 | 主体 | 3–6 |
 | `Tests/IDEKitCoreTests/ExhibitGalleryLayoutTests.swift`、`ExhibitGalleryStateTests.swift` | 新增 | 布局、滚动、展开、选中的规则 | 核心规则 | 1 |
 | `Tests/IDEKitTests/ExhibitGalleryTests.swift` | 新增 | 差量、内容生命周期、高度上报、浮动标题、键盘 | 视图行为 | 2–6 |
 | `Examples/IDEKitExample/IDEKitExample/Demos/ExhibitGalleryDemoViewController.swift` | 新增 | 一页文本卡片，含一张五千行的 | 演示与验收 | 4、6 |
 | 同上 · `SnippetViewController.swift` | 新增 | 只读代码的内容控制器：自己量高度，按可见区摆正文本 | 长文本内容的范例，指南引用它 | 4 |
 | `Documentations/Guides/ExhibitGallery.md` | 新增 | 使用指南，含「内容怎么报高度」「内容怎么只排可见部分」 | 宿主怎么接 | 6 |
-| `Documentations/Internal/AppKitRegressionContracts.md` | 修改 | 加「画廊布局」一节：两趟布局与循环保护、滚动锚定 | 看着能简化、其实不能 | 6 |
+| `Documentations/Internal/AppKitRegressionContracts.md` | 修改 | 加「画廊布局」一节：多趟布局与循环保护、滚动锚定、不用响应式滚动 | 看着能简化、其实不能 | 6 |
 | `Documentations/README.md`、`Documentations/Evolutions/README.md` | 修改 | 登记指南与提案 | 索引 | 6 |
 
 ## 架构图
@@ -358,14 +360,19 @@ package struct ExhibitGalleryLayout: Sendable {
 2. 定滚动位置，三者取第一个成立的：
    - 有未作废的滚动目标 → 重新满足它；
    - 有折叠锚点（刚点过的标题栏）→ 让它回到点击时的视口相对位置；
-   - 否则视口顶所在的卡片保持与视口顶的相对位置。
+   - 否则视口顶所在的卡片保持与视口顶的相对位置。刚从上方滚进来的卡片高度还是估计的，不当锚点，改用之前已在屏上的第一张；页面在最顶端时不补偿，顶上新插入的卡片才看得到。
 3. 建可见卡片、拆远的、摆位置、摆浮动标题。
-4. 让内容布局。期间有高度更新就回到第 1 步，最多再来一次。
+4. 让内容布局。期间有高度更新就回到第 1 步，直到没有新高度为止，最多 20 趟：卡片比估计的矮时，要补上好几批卡片才填满首屏，留到下一帧用户会看到卡片跳位。
 5. 把变化了的可见区告诉遵循 `ExhibitVisibleRectObserving` 的内容。
 
 循环保护：由一次布局引出的后续布局算同一轮。一轮里，某张卡片报出它已经报过的高度就忽略，保留上一个；每张卡片每轮最多接受 8 个不同的高度，防止内容每次都多要一点。外部报来新高度、滚动或尺寸变化开始新的一轮。不写日志：IDEKit 限定只依赖 UIFoundation 与 AppKitPlus，这种情况写进使用指南，由测试守着。
 
-滚动目标的作废：clip view 的原点变了，而这次变化不是布局自己造成的。
+滚动目标：
+
+- **作废**：clip view 的原点变了，而这次变化不是布局或窗口缩放造成的；用户点了折叠按钮；目标卡片被移除。
+- **留白**：`scrollToExhibit` 上下各留 20 pt；`scrollToVisible` 只在上方让出浮动标题的 36 pt。
+- **`centeredIfNeeded` 只判断一次**：需要居中的之后一直居中，本来就看得见的之后只保证看得见。
+- **动画**：0.25 秒，只用于不到一个视口高的距离；减弱动态效果打开或窗口看不见时直接到位。
 
 ### 展开与选中
 
@@ -414,11 +421,11 @@ release note 写一句：新增代码片段画廊 `ExhibitGalleryViewController`
    - 行为：可见区变化时只通知遵循协议的内容；滚出视口时收到空矩形；可见区没变时不通知；五千行的 `NSTextView` 卡片只排可见部分
    - 验收：示例 App 带 `-IDEKitExampleDemo exhibitGallery -IDEKitExampleState longContent` 启动，读它打印的已排版行数 → 远小于 5000；截图 → 内容完整显示
    - 证据：示例 App 打印 `exhibitGallery longContent: 101 of 5000 lines laid out`；全套两种 trait 配置各 275 个通过，零警告。截图：长卡片停在第 2486–2517 行，折行正常、没有空白；默认页的折叠卡片两端是完整圆角
-5. **浮动标题与滚动** —— `ExhibitGalleryViewController.swift`
+5. **[完成] 浮动标题与滚动** —— `ExhibitGalleryViewController.swift`
    - 依赖：步骤 3
    - 行为：浮动时卡片自己的标题隐藏；浮动标题的折叠按钮能用，折叠后卡片顶对到视口顶；点折叠按钮时标题栏留在原地；上方卡片变高时看到的内容不动；`scrollToExhibit` 的目标在高度更新后仍满足；用户滚动后目标作废
    - 验收：示例 App 以 `-IDEKitExampleState floatingHeader` 启动并截图，浅色、深色各一次 → 与「界面原型图」一致，浮动标题不透出下面的内容
-   - 证据：（实现时填）
+   - 证据：示例 App 构建退出码 0；浅色、深色截图里浮动标题不透明、与卡片左右对齐、没有重影；全套两种 trait 配置各 311 个通过，零警告。真实滚动手势要用户看，归检查点 C1
 6. **选中、键盘、打开与文档** —— 控制器、文档视图、指南、回归契约、索引
    - 依赖：步骤 5
    - 行为：调研里键盘表的每一行各有一个用例；⌘ 点折叠按钮作用于全部卡片；内容得到焦点时选中所在卡片且环变淡；双击标题栏与 Return 都触发 `onActivateExhibit`；点标题栏里的控件不改变选中；VoiceOver 能读到卡片标题与折叠状态
@@ -438,6 +445,7 @@ C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
 - **浮动标题下的模糊效果**：Xcode 用私有的 scroll pocket。先用不透明底色，观感不够再在 `AppleInternal` trait 下加。
 - **长卡片的横向滚动条浮到视口底部**：Xcode 有。引用片段通常只有几行，等 SourceEditor 接进来、确实有长卡片时再做。
 - **重排与增删动画**：等有内容会流式增加的使用场景。
+- **画布缩放控件的无障碍标签**：`CanvasControlsView` 把标签设在按钮上而不是 cell 上，VoiceOver 可能读不到。实现画廊标题栏时发现，未验证，不在本提案内修。
 - **拖动改变高度时钉住底边**：SourceEditor 拖动折叠边界的上缘时需要，随它的接入一起做。
 
 ## 决策日志
@@ -458,3 +466,5 @@ C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
 | 2026-12-22 | 循环保护跨越连续几次布局，并限定每轮最多接受 8 个高度 | 只在单次布局里去重，来回报两个高度的内容会让布局一轮接一轮，停不下来 |
 | 2026-12-22 | 工具栏底下透出来的部分算可见 | 工具栏是半透明的，不排那里的内容会露出空白 |
 | 2026-12-22 | 长文本走可见区回调，不靠 `NSTextView` 自己估计 | 实测估计的高度与位置会差几百行，末尾到不了 |
+| 2026-12-22 | 文档视图不用响应式滚动 | 用了它，浮动标题会比卡片晚一帧以上 |
+| 2026-12-22 | 一次布局排到没有新高度为止，上限 20 趟 | 只排两趟时，首屏要好几帧才填满，用户会看到卡片跳位 |

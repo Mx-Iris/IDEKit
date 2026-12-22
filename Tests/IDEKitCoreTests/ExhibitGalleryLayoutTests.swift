@@ -159,6 +159,50 @@ struct ExhibitGalleryLayoutTests {
         #expect(floatingHeader.offset == -12)
     }
 
+    // MARK: Keeping a card in place
+
+    @Test(
+        "A card that changes stays where its top is, or its header where the card has become too low",
+        arguments: [
+            // The card below the viewport's top, and the top inside it: its own top stays.
+            (.init(isExpanded: true, contentHeight: 900), 100, -119, -119),
+            (.init(isExpanded: true, contentHeight: 900), 500, 281, 281),
+            (.init(isExpanded: true, contentHeight: 300), 300, 81, 81),
+            // Collapsed: its header stays where it was, below the top, floating at it or half gone.
+            (.init(isExpanded: false, contentHeight: 300), 150, -69, -69),
+            (.init(isExpanded: false, contentHeight: 300), 400, 181, 0),
+            (.init(isExpanded: false, contentHeight: 300), 618, 399, 10),
+            // Too low for the top to be inside it: the header floats at the last place it can.
+            (.init(isExpanded: true, contentHeight: 20), 400, 181, 9),
+        ] as [(ExhibitGalleryLayout.Item, CGFloat, CGFloat, CGFloat)]
+    )
+    func anchor(
+        changedItem: ExhibitGalleryLayout.Item,
+        viewportTop: CGFloat,
+        offsetBefore: CGFloat,
+        expectedOffset: CGFloat
+    ) {
+        #expect(viewportTop - layout.cardFrames[2].minY == offsetBefore)
+        // The first card is lower than before, which moves the third one.
+        let changedLayout = ExhibitGalleryLayout(
+            items: [.init(isExpanded: true, contentHeight: 60), .init(isExpanded: false, contentHeight: 0), changedItem],
+            pageWidth: 500
+        )
+        let anchor = layout.anchor(toCardAt: 2, viewportTop: viewportTop)
+        let changedViewportTop = changedLayout.viewportTop(keeping: anchor, ofCardAt: 2)
+        #expect(changedViewportTop - changedLayout.cardFrames[2].minY == expectedOffset)
+    }
+
+    @Test("A card that does not change stays where it is, wherever that is")
+    func anchorToUnchangedCard() {
+        for index in layout.cardFrames.indices {
+            for viewportTop in stride(from: -50, through: 750, by: 3) as StrideThrough<CGFloat> {
+                let anchor = layout.anchor(toCardAt: index, viewportTop: viewportTop)
+                #expect(layout.viewportTop(keeping: anchor, ofCardAt: index) == viewportTop)
+            }
+        }
+    }
+
     // MARK: Scrolling
 
     struct ScrollCase: Sendable, CustomTestStringConvertible {

@@ -113,12 +113,44 @@ package struct ExhibitGalleryLayout: Sendable {
         guard index < cardFrames.endIndex, items[index].isExpanded, cardFrames[index].minY < viewportTop else {
             return nil
         }
-        let cardFrame = cardFrames[index]
-        let lowestHeaderTop = max(
-            cardFrame.minY,
-            cardFrame.maxY - metrics.headerHeight - metrics.floatingHeaderTail
-        )
+        let lowestHeaderTop = cardFrames[index].minY + headerTravel(ofCardAt: index)
         return (index, min(lowestHeaderTop - viewportTop, 0))
+    }
+
+    /// How far a card can scroll out before its header, which floats from then on, begins to leave.
+    private func headerTravel(ofCardAt index: Int) -> CGFloat {
+        guard items[index].isExpanded else { return 0 }
+        return max(cardFrames[index].height - metrics.headerHeight - metrics.floatingHeaderTail, 0)
+    }
+
+    // MARK: - Keeping a card in place
+
+    /// Where the top of the viewport is on a card, in a form that outlasts a change of the card's height.
+    package struct CardAnchor: Hashable, Sendable {
+        /// How far the card's top is above the viewport's; negative when it is below.
+        fileprivate var cardOffset: CGFloat
+
+        /// How much of the card's header has scrolled out, whether it is the card's own or a floating one.
+        fileprivate var hiddenHeaderHeight: CGFloat
+    }
+
+    package func anchor(toCardAt index: Int, viewportTop: CGFloat) -> CardAnchor {
+        let cardOffset = viewportTop - cardFrames[index].minY
+        return CardAnchor(
+            cardOffset: cardOffset,
+            hiddenHeaderHeight: max(cardOffset - headerTravel(ofCardAt: index), 0)
+        )
+    }
+
+    /// The top of the viewport that leaves the card where `anchor`, taken from another layout, had it: its
+    /// top or, in a card that has become too low for that, its header. So a card collapsed while its
+    /// header floats ends up with its top where that header was.
+    package func viewportTop(keeping anchor: CardAnchor, ofCardAt index: Int) -> CGFloat {
+        let headerTravel = headerTravel(ofCardAt: index)
+        let cardOffset = anchor.cardOffset > headerTravel
+            ? headerTravel + anchor.hiddenHeaderHeight
+            : anchor.cardOffset
+        return cardFrames[index].minY + cardOffset
     }
 
     /// The positions the top of a viewport of this height can scroll to.

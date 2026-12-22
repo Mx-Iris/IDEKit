@@ -37,7 +37,7 @@
   ```
 - Launch arguments, for opening a page without a click: `-IDEKitExampleDemo <identifier>` picks the page (`navigationOverlay`, `exhibitGallery`), `-IDEKitExampleState <state>` is handed to that page. Unknown values are ignored.
   - `navigationOverlay` takes `region` and `edge`: the overlay up, on the left pane or on its right edge.
-  - `exhibitGallery` takes `longContent`: a card of 5000 lines, scrolled to its middle. It prints how many of the lines are laid out; add `--stdout <file>` to `open` to read that.
+  - `exhibitGallery` takes `longContent`: a card of 5000 lines, scrolled to its middle. It prints how many of the lines are laid out; add `--stdout <file>` to `open` to read that. `floatingHeader` is the same place on the page in its usual order, to look at the header floating at the top.
   ```bash
   open -g -n <path>/IDEKitExample.app --args -IDEKitExampleDemo navigationOverlay
   ```

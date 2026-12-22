@@ -9,6 +9,9 @@ final class ExhibitGalleryDemoViewController: NSViewController {
         /// The card with a file of 5000 lines first, scrolled to its middle. How many of the lines are
         /// laid out goes to the standard output.
         case longContent
+
+        /// The page in its usual order, scrolled to the middle of the same card: its header floats.
+        case floatingHeader
     }
 
     /// Used up when the page first appears.
@@ -50,6 +53,9 @@ final class ExhibitGalleryDemoViewController: NSViewController {
         switch initialState {
         case .longContent:
             showMiddleOfLongSnippet()
+            reportLaidOutLines()
+        case .floatingHeader:
+            showMiddleOfLongSnippet()
         }
     }
 
@@ -82,21 +88,27 @@ final class ExhibitGalleryDemoViewController: NSViewController {
     }
 
     @objc private func copySnippet(_ sender: NSButton) {
-        guard let snippet = Snippet.all.first(where: { $0.title == sender.identifier?.rawValue }) else { return }
+        let snippets = Snippet.all + [.long]
+        guard let snippet = snippets.first(where: { $0.title == sender.identifier?.rawValue }) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(snippet.text, forType: .string)
     }
 
     // MARK: - Long content
 
+    /// The card may never have been on screen, so where its middle is has to be known from elsewhere:
+    /// the gallery takes a position in content that it has not made yet.
     private func showMiddleOfLongSnippet() {
+        gallery.scrollToVisible(
+            NSRect(x: 0, y: 40000, width: 1, height: 1),
+            inExhibit: Snippet.long.title,
+            placement: .centered
+        )
+    }
+
+    private func reportLaidOutLines() {
         view.window?.layoutIfNeeded()
         guard let content = gallery.contentViewController(for: Snippet.long.title) as? SnippetViewController else { return }
-        let contentView = content.view
-        let pageHeight = view.bounds.height
-        contentView.scrollToVisible(
-            NSRect(x: 0, y: contentView.bounds.midY - pageHeight / 2, width: 1, height: pageHeight)
-        )
 
         // After the page has been drawn, when a text view has laid out all it is going to.
         DispatchQueue.main.async {
@@ -121,6 +133,7 @@ private struct Snippet {
         title: "Generated Constants",
         fileName: "Constants.swift",
         symbolName: "doc.text",
+        hasCopyButton: true,
         text: (1 ... 5000).map { lineNumber in
             // Every tenth line is long enough to wrap.
             let comment = lineNumber.isMultiple(of: 10)
