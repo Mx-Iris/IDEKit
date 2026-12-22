@@ -67,14 +67,13 @@ let package = Package(
         .default(enabledTraits: ["AppleInternal"]),
     ],
     dependencies: [
-        // Remote temporarily tracks `main` until UIFoundation tags 0.56.0 with proposal 0054.
         .resolvingLocal(
             .package(path: "../UIFoundation", traits: uiFoundationTraits),
             .package(path: "../../Multi/UIFoundation", traits: uiFoundationTraits),
             .package(path: "../../../../Multi/UIFoundation", traits: uiFoundationTraits),
             remote: .package(
                 url: "https://github.com/Mx-Iris/UIFoundation",
-                branch: "main",
+                from: "0.56.0",
                 traits: uiFoundationTraits
             )
         ),
