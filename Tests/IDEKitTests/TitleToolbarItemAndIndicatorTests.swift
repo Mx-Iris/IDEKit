@@ -39,7 +39,8 @@ struct TitleToolbarItemAndIndicatorTests {
             itemIdentifier: NSToolbarItem.Identifier("IDEKit.Title"),
             showsActivity: true
         )
-        item.displayTitle = "Machina — Very Long Workspace Document Title That Should Compress Cleanly"
+        // Use a short title so the hover activity subtitle dominates maximumWidthConstraint.
+        item.displayTitle = "Machina"
         item.displaySubtitle = "arm64e"
 
         // Minimum width is strictly positive (never 0) and compressedMinSize includes 8pt viewer padding.
@@ -54,8 +55,8 @@ struct TitleToolbarItemAndIndicatorTests {
             reportIdentifier: reportIdentifier,
             isCompleted: false,
             segments: [
-                ActivityTextSegment("Indexing", priority: 2, separator: .primary),
-                ActivityTextSegment("12 of 480 images", priority: 1),
+                ActivityTextSegment("Analyzing Cross References", priority: 2, separator: .primary),
+                ActivityTextSegment("120 of 4800 symbols", priority: 1),
             ],
             progress: .determinate(percent: 25),
             activityCount: 1
@@ -64,7 +65,7 @@ struct TitleToolbarItemAndIndicatorTests {
         #expect(item.shownSubtitle == "arm64e")
 
         item.setPointerInside(true, animated: false)
-        #expect(item.shownSubtitle == "Indexing \u{2022} 12 of 480 images")
+        #expect(item.shownSubtitle == "Analyzing Cross References \u{2022} 120 of 4800 symbols")
         let widenedMaximum = item.maximumWidthConstraint.constant
         #expect(widenedMaximum.truncatingRemainder(dividingBy: 20) == 0)
 
@@ -78,6 +79,18 @@ struct TitleToolbarItemAndIndicatorTests {
         )
         item.applyActivity(shorterSameReport, animated: false)
         #expect(item.maximumWidthConstraint.constant >= widenedMaximum)
+
+        // Switching to a NEW reportIdentifier that happens to carry the exact same short text
+        // must reset the ratchet and shrink maximumWidthConstraint back down.
+        let newReportSameText = ToolbarActivityState(
+            reportIdentifier: UUID(),
+            isCompleted: false,
+            segments: [ActivityTextSegment("1/2", priority: 1)],
+            progress: .determinate(percent: 10),
+            activityCount: 1
+        )
+        item.applyActivity(newReportSameText, animated: false)
+        #expect(item.maximumWidthConstraint.constant < widenedMaximum)
 
         // Leaving hover resets the ratchet and restores the item's own subtitle.
         item.setPointerInside(false, animated: false)
@@ -226,6 +239,57 @@ struct TitleToolbarItemAndIndicatorTests {
 
         // Stop rotation before test ends.
         indicator.apply(determinateState, animated: false)
+    }
+
+    @MainActor
+    @Test("TitleActivityIndicatorView resets isRollingBack cleanly across retraction and completion sequences")
+    func titleActivityIndicatorRollbackDoesNotLockUp() async throws {
+        let indicator = TitleActivityIndicatorView()
+        indicator.rollbackResetDuration = 0.05
+
+        let idleState = ToolbarActivityState(
+            reportIdentifier: nil,
+            isCompleted: false,
+            segments: [],
+            progress: nil,
+            activityCount: 0
+        )
+        let earlyDeterminateState = ToolbarActivityState(
+            reportIdentifier: UUID(),
+            isCompleted: false,
+            segments: [ActivityTextSegment("Indexing", priority: 1)],
+            progress: .determinate(percent: 10),
+            activityCount: 1
+        )
+        let midDeterminateState = ToolbarActivityState(
+            reportIdentifier: earlyDeterminateState.reportIdentifier,
+            isCompleted: false,
+            segments: [ActivityTextSegment("Indexing", priority: 1)],
+            progress: .determinate(percent: 60),
+            activityCount: 1
+        )
+        let regressedDeterminateState = ToolbarActivityState(
+            reportIdentifier: earlyDeterminateState.reportIdentifier,
+            isCompleted: false,
+            segments: [ActivityTextSegment("Indexing", priority: 1)],
+            progress: .determinate(percent: 30),
+            activityCount: 1
+        )
+
+        // Prime hasAppeared in idle state, then start determinate animated (triggers playRetraction).
+        indicator.apply(idleState, animated: false)
+        indicator.apply(earlyDeterminateState, animated: true)
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(!indicator.isRollingBackForTesting)
+
+        // Progress regression followed immediately by completion within rollbackResetDuration must
+        // still allow isRollingBack to reset once the rollback timer elapses.
+        indicator.apply(midDeterminateState, animated: true)
+        indicator.apply(regressedDeterminateState, animated: true)
+        #expect(indicator.isRollingBackForTesting)
+        indicator.apply(idleState, animated: true)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!indicator.isRollingBackForTesting)
     }
 
     @MainActor

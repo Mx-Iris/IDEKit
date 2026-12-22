@@ -25,7 +25,7 @@
   ```bash
   queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public
   ```
-- Local dependency override: prefix with `USING_LOCAL_DEPENDENCIES=1` when testing against a sibling `UIFoundation` or `AppKitPlus-Release` checkout.
+- Local dependency override: prefix with `USING_LOCAL_DEPENDENCIES=1` when testing against a sibling `UIFoundation` checkout (`AppKitPlus-Release` is declared via remote URL to match `UIFoundation`'s package identity without SwiftPM identity warnings).
 
 ## Documentation
 

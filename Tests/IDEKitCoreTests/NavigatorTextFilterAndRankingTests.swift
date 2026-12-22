@@ -40,6 +40,21 @@ struct NavigatorTextFilterAndRankingTests {
         let exclusionMatcher = NavigatorTextFilter(typedText: "!uiview").makeMatcher(isCaseSensitive: false)
         #expect(!exclusionMatcher.matches("UIView"))
         #expect(exclusionMatcher.matches("NSView"))
+
+        // Verify beginsWith, endsWith, and like wildcard matchers in both case modes.
+        let beginsMatcher = NavigatorTextFilter(typedText: "ns*").makeMatcher(isCaseSensitive: false)
+        #expect(beginsMatcher.matches("NSView"))
+        #expect(!beginsMatcher.matches("UIView"))
+        #expect(!NavigatorTextFilter(typedText: "ns*").makeMatcher(isCaseSensitive: true).matches("NSView"))
+
+        let endsMatcher = NavigatorTextFilter(typedText: "*view").makeMatcher(isCaseSensitive: false)
+        #expect(endsMatcher.matches("NSView"))
+        #expect(!endsMatcher.matches("NSViewController"))
+
+        let likeMatcher = NavigatorTextFilter(typedText: "ns?iew*").makeMatcher(isCaseSensitive: false)
+        #expect(likeMatcher.matches("NSViewController"))
+        #expect(!likeMatcher.matches("NSButton"))
+        #expect(!NavigatorTextFilter(typedText: "ns?iew*").makeMatcher(isCaseSensitive: true).matches("NSViewController"))
     }
 
     @Test("SubstringFilterMatcher and OpenQuicklyRanking handle unsorted ranges, secondary weights, and ties")
@@ -101,5 +116,40 @@ struct NavigatorTextFilterAndRankingTests {
 
         let limited = OpenQuicklyRanking.rank(verdicts, limit: 2) { displayNames[$0] }
         #expect(limited.map(\.haystackIndex) == [2, 1])
+
+        // NaN relevance or secondary weights must maintain strict weak ordering and rank below finite weights.
+        let nanMixedNames = ["AlphaNaN", "BetaLow", "GammaHigh", "DeltaSecNaN", "EpsilonSecFinite"]
+        let nanMixedVerdicts: [FilterMatchVerdict] = [
+            FilterMatchVerdict(
+                haystackIndex: 0,
+                result: FilterMatchResult(ranges: [NSRange(location: 0, length: 5)], relevanceWeight: .nan)
+            ),
+            FilterMatchVerdict(
+                haystackIndex: 1,
+                result: FilterMatchResult(ranges: [NSRange(location: 0, length: 4)], relevanceWeight: 1)
+            ),
+            FilterMatchVerdict(
+                haystackIndex: 2,
+                result: FilterMatchResult(ranges: [NSRange(location: 0, length: 5)], relevanceWeight: 10)
+            ),
+            FilterMatchVerdict(
+                haystackIndex: 3,
+                result: FilterMatchResult(
+                    ranges: [NSRange(location: 0, length: 5)],
+                    relevanceWeight: 5,
+                    secondaryRelevanceWeight: .nan
+                )
+            ),
+            FilterMatchVerdict(
+                haystackIndex: 4,
+                result: FilterMatchResult(
+                    ranges: [NSRange(location: 0, length: 7)],
+                    relevanceWeight: 5,
+                    secondaryRelevanceWeight: 0
+                )
+            ),
+        ]
+        let rankedWithNaN = OpenQuicklyRanking.rank(nanMixedVerdicts, limit: 5) { nanMixedNames[$0] }
+        #expect(rankedWithNaN.map(\.haystackIndex) == [2, 4, 3, 1, 0])
     }
 }

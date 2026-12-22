@@ -245,6 +245,16 @@ open class AreaSegmentedControl: Control, SegmentedControl {
         return segmentButtons[segment].image
     }
 
+    package func buttonState(forSegment segment: Int) -> NSControl.StateValue? {
+        guard isValidIndex(segment) else { return nil }
+        return segmentButtons[segment].state
+    }
+
+    package func simulateClick(forSegment segment: Int) {
+        guard isValidIndex(segment) else { return }
+        segmentButtons[segment].performClick(nil)
+    }
+
     private func isValidIndex(_ index: Int) -> Bool {
         index >= 0 && index < segments.count
     }
@@ -280,11 +290,14 @@ open class AreaSegmentedControl: Control, SegmentedControl {
             if !wasSelected {
                 selectedSegment = index
                 sendAction(action, to: target)
+            } else {
+                sender.state = .on
             }
         case .selectAny:
             setSelected(!wasSelected, forSegment: index)
             sendAction(action, to: target)
         case .momentary, .momentaryAccelerator:
+            sender.state = .off
             sendAction(action, to: target)
         @unknown default:
             break

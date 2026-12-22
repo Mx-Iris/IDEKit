@@ -19,12 +19,13 @@
 - `trackLayer` 必须直接挂在 `view.layer` 下，禁止移入 `ringContainerLayer`。
 - 开启 `AppleInternal` 时使用 `NSAppearance.box.vibrancyCompositingFilter`（`"plusL"` / `"plusD"`）；关闭时置 `nil`。
 - 计数徽标遵循 Xcode 27 `IDEActivityWindowTitleView`（`countBadge`）行为：仅在 `activityCount >= 2` 且进度为确定值 `< 1` 时显示，不确定进度与完成态均隐藏。
-- 不确定旋转计时链使用 `rotationGeneration` 代际校验，保证无动画切入/切出与 0.25 s 内快速往返不会冻结、错转或倍速叠加。
+- 不确定旋转计时链使用 `rotationGeneration` 代际校验，回退旋转重置使用独立 `rollbackGeneration`（不与 `playRetraction` / `playCompletion` 的 `sequenceGeneration` 混用），保证无动画切入/切出、0.25 s 往返与起止回退均不会冻结、倍速叠加或锁死 `isRollingBack`。
 
 ## 3. `ToolbarActivityView` 低版本背景与选择器防抖
 
 - `< macOS 26` 的 `legacyBackgroundButton` 水平 hugging 必须保持 `1`（`< 200`），否则会把胶囊锁死在 160 pt 最小宽度。
 - 同一个 `reportIdentifier` 期间，`clampedLeadingPickerWidth` 只收窄不回弹，直到活动切换、胶囊改宽或选择器标题变化。
+- Glass 模式下计算选择器可用宽度 `room` 时须同时扣除 `textInset` 与 `leadingPickerLeadingInset`；系统增强对比度变化回调须直接标脏子视图 `indicatorView.progressRing.needsDisplay = true`。
 
 ## 4. `EditorSplitView` macOS 27 分割线残影与安全区裁剪
 
@@ -37,12 +38,14 @@
 - `preferredFirstResponder` 若拿到 `acceptsFirstResponder == false` 的视图必须返回 `nil`，防止焦点停在容器上导致右键菜单失效与 macOS 27 表格灰选。
 - `underSegmentedControl` 模式通过 `FloatingBarSafeAreaLayout` 监听悬浮栏 frame 同帧同步 `additionalSafeAreaInsets.top`。
 - `IDENavigationController.viewDidLoad` 必须显式设置 `navigationBar.isHidden = true`（仅设 `isNavigationBarHidden = true` 在 macOS 14+ 仍会在视图边界外绘制返回按钮栏）。
+- `AreaSegmentedControl` 在 `.selectOne` 重复点击已选中分段后须复原 `sender.state = .on`，在 `.momentary` 点击后复原 `sender.state = .off`，避免 `NSButtonCell.setNextState` 翻转视觉态。
 
 ## 6. 脱 Rx 适配器关键防护
 
 - **`EditorTabBarAdapter`**：`didClose` 置 `isHandlingClose = true` 屏蔽同一 runloop turn 内 `NSTabBar` 自动触发的 `didSelect`（防关闭非焦点窗格标签抢焦点）；下个 runloop turn 复位并在快照仍包含该标签时恢复原快照。
 - **`EditorJumpBarAdapter` / `FindModePathControlAdapter`**：`didSelect` 先复原 `pathControl.selectedItem` 再上报回调；读取修饰键用 `NSApp?.currentEvent?.modifierFlags ?? []` 防无 `NSApp` 的测试进程崩溃。
 - **`NavigatorTextFilter` / `NavigationPopoverAdapter`**：一律用显式 `String.CompareOptions` 匹配，严禁调用 `localizedStandardContains`（土耳其语 `tr_TR` 下 `uiview` 无法匹配 `UIView`）。
-- **`NavigationPopoverAdapter`**：记录 `lastCloseEventTimestamp`，拦截点击选择器关闭弹出层瞬间被同一事件再次打开。
+- **`NavigationPopoverAdapter`**：记录 `lastCloseEventTimestamp`，拦截点击选择器关闭弹出层瞬间被同一事件再次打开；推入空 `sections` 子菜单时 `activeGroups(for:)` 返回空数组，绝不回退根级分组。
+- **`NavigatorTextFilterFieldAdapter`**：分离 `lastStoreState` 与 `lastFieldEncodedState`，保证共享同一最近过滤分组的多个适配器在收到 `NSMenu.didSendActionNotification` 时仅由实际变化的字段写回 store，避免兄弟适配器用旧状态覆写 Clear Recents。
 - **`CommonLoadingView`**：初始 `isHidden = true` 防吞点击；`updateLayer()` 仅在目标值变化时写 `backgroundEffectView.isHidden` 与 `progressIndicator.appearance` 防 display pass 死循环。
-- **`NSView+Skeleton` 与 `SkeletonPlaceholderView`**：`NSView+Skeleton` 仅在无已保存状态时快照 `NSTextView` 的编辑/选择/文字色，防止 0.25 s 淡出期间再次 `showSkeleton()` 永久覆盖原属性；`SkeletonPlaceholderView` 用显式行高 `max(iconLength ?? 0, barsHeight)` 与垂直居中的 `barsContainerView` 避免高图标配矮条纹的 Auto Layout 冲突。
+- **`NSView+Skeleton` 与 `SkeletonPlaceholderView`**：`NSView+Skeleton` 仅在无已保存状态时快照 `NSTextView` 的编辑/选择/文字色，且将遮罩圆角钳位在 `min(barRect.width / 2, barRect.height / 2)` 并守卫 `lineHeight > 0`；`SkeletonPlaceholderView` 用显式行高 `max(iconLength ?? 0, barsHeight)` 与垂直居中的 `barsContainerView` 避免高图标配矮条纹的 Auto Layout 冲突。

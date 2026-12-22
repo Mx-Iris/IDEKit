@@ -108,6 +108,18 @@ struct SplitAndNavigatorContainerTests {
         #expect(control.selectSegment(withTag: 42))
         #expect(control.selectedSegment == 1)
         #expect(control.displayedImage(forSegment: 0) === normalFirst)
+
+        // Re-clicking an already-selected segment in .selectOne mode must keep it selected (.on + selectedImage).
+        control.selectedSegment = 0
+        control.simulateClick(forSegment: 0)
+        #expect(control.selectedSegment == 0)
+        #expect(control.buttonState(forSegment: 0) == .on)
+        #expect(control.displayedImage(forSegment: 0) === selectedFirst)
+
+        // Clicking a segment in .momentary mode must return the button state to .off.
+        control.trackingMode = .momentary
+        control.simulateClick(forSegment: 1)
+        #expect(control.buttonState(forSegment: 1) == .off)
     }
 
     @MainActor
@@ -201,6 +213,16 @@ struct SplitAndNavigatorContainerTests {
         defer { UserDefaults.standard.removeObject(forKey: savedKey) }
         controller.autosaveName = savedKey
         #expect(controller.selectedTabIndex == 2)
+
+        // Setting autosaveName BEFORE the initial setTabItems must also restore the saved index.
+        let preConfiguredController = NavigatorTabViewController()
+        preConfiguredController.autosaveName = savedKey
+        preConfiguredController.setTabItems([
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: SampleNavigatorPageController()),
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: SampleNavigatorPageController()),
+            NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: SampleNavigatorPageController()),
+        ])
+        #expect(preConfiguredController.selectedTabIndex == 2)
     }
 
     @MainActor

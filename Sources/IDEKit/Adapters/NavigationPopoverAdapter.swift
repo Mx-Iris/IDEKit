@@ -278,6 +278,7 @@ public final class NavigationPopoverAdapter<ItemIdentifier: Hashable & Sendable>
     }
 
     private func activeGroups(for controller: NSNavigationPopoverController) -> [ItemGroup] {
+        guard !controller.items.isEmpty else { return [] }
         let visibleIdentifiers = Set(controller.items.map(ObjectIdentifier.init))
         // Pop via back button has no delegate callback, so inspect the controller's active items.
         for groups in levelGroupsHistory.reversed() {
@@ -286,7 +287,7 @@ public final class NavigationPopoverAdapter<ItemIdentifier: Hashable & Sendable>
                 return groups
             }
         }
-        return levelGroupsHistory.first ?? []
+        return []
     }
 
     private func handleFilterStringChange(

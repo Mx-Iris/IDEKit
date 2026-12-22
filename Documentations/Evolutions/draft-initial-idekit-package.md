@@ -47,7 +47,7 @@
 1. **包拓扑与 `AppleInternal` trait 设计**：
    - 提供两个 library product：`IDEKitCore`（纯 Swift，零第三方依赖、零 `AppKit` 依赖）与 `IDEKit`（`@_exported import IDEKitCore`，依赖 `UIFoundation` 与 `AppKitPlus-Release`，零 `RxSwift`、零 `CocoaCoordinator`、零 `SnapKit`、零 `SFSymbols`）。
    - 声明 `AppleInternal` trait 并设为默认开启（`.default(enabledTraits: ["AppleInternal"])`），通过条件透传开启 `UIFoundation` 的 `AppleInternal` trait（`UIFoundation` 的 `AppKitPlus` trait 始终开启）。启用时完整呈现 Xcode 26/27 滚动口袋顶栏（`ScrollPocketBarView`）与标题进度环 vibrancy 合成滤镜（`NSAppearance.box.vibrancyCompositingFilter`）；通过 `--disable-default-traits` 关闭后，顶栏退化为普通 `LayerBackedView`，标题环合成滤镜置空，全部公开 API 与测试保持正常构建运行。
-   - 非产物测试支持 target `TestingSupport` 集中放置窗口测试宿主、内存过滤状态存储替身、固定时钟与事件辅助器。
+   - 非产物测试支持 target `TestingSupport` 集中放置窗口测试宿主与内存过滤状态存储替身（核心调度类型直接接受 `now: Date`，无需额外时钟替身）。
 
 2. **`IDEKitCore`（纯 Swift 壳层状态与算法）**：
    - **多分栏编辑区泛型状态机**：引入独立标识类型 `EditorPaneIdentifier`、`DocumentTabIdentifier`（使 `EditorLayout` 无泛型负担）与 `EditorNavigationEntry` 协议（`==` 比较步骤身份，`hasSameContent(as:)` 判断展示形态是否需要原地刷新）。泛化 `NavigationHistory<Entry>`、`DocumentTab<Entry>`、`EditorPane<Entry>`、`EditorArea<Entry>`、`NavigationStackStep<Entry>`、`NavigationStackChange<Entry>` 与 `TabBarSnapshot<TabIdentifier, Icon>`，引入 `EditorOpenDestination` 取代业务路由枚举，完整保留三项结构不变量（至少一窗格、每窗格至少一标签、焦点必在窗格集内）、关闭唯一窗格清空留壳、`⌘W` 三级关闭顺序（tab → pane → window）与精确测量常量 `EditorPaneBarMetrics` / `EditorTabStripMetrics`。
@@ -135,7 +135,7 @@
   │     ├── depends on ──▶ UIFoundation (traits: ["AppKitPlus", when(IDEKit.AppleInternal): "AppleInternal"])
   │     └── depends on ──▶ AppKitPlus-Release (>= 0.28.0)
   │
-  └── + target TestingSupport (test-only: TestWindowHost, InMemoryFilterFieldStateStore, TestClock)
+  └── + target TestingSupport (test-only: TestWindowHost, InMemoryFilterFieldStateStore)
 
 Downstream Consumers (wired in later proposals, not touched here):
   RuntimeViewer ──▶ IDEKitCore + IDEKit (wraps closure callbacks into thin .rx relays)
@@ -209,9 +209,9 @@ Background Work Items ([ActivityWorkItem])
         NSSegmentedControl                          action: navigationSegmentPressed(_:) -> onGoBackward / onGoForward
         backwardHistoryMenu, forwardHistoryMenu : NSMenu
 +     TitleToolbarItem : NSToolbarItem              compressedMinSize, prefersWholeText
-+       TitleActivityIndicatorView : NSView         state: ToolbarActivityState
++       TitleActivityIndicatorView : NSControl      state: ToolbarActivityState
 +         CollapsibleProgressLayer : CALayer
-+       TitleDocumentIcon : NSView
++       TitleDocumentIcon (enum helper)             renders 18pt-aligned NSImage
         titleLabel, subtitleLabel : NSTextField
 +     ToolbarActivityView : NSControl               state: ToolbarActivityState, action -> click callback
 +       ToolbarPopoverPicker : NSControl            style: .activityView / .toolbar, opens NavigationPopoverAdapter
@@ -231,8 +231,8 @@ Background Work Items ([ActivityWorkItem])
           NSTabBar                                  delegate: + EditorTabBarAdapter (onSelectTab / onCloseTab / onReorderTabs)
 +         EditorJumpBarPathControl : NSPopUpPathControl  delegate: + EditorJumpBarAdapter (onSelectItem)
 +         CommonLoadingView : XiblessView           safe-area centered spinner, auto luminance appearance
-+         SkeletonPlaceholderView : LayerBackedView shimmer rows
-+         CanvasControlsView : LayerBackedView      platter: AppKitPlus.NSEffectView, zoom callbacks
++         SkeletonPlaceholderView : NSView          shimmer rows
++         CanvasControlsView : NSView               platter: AppKitPlus.NSEffectView, zoom callbacks
     NSNavigationPopoverController                   delegate: + NavigationPopoverAdapter (onSelectItem / onSelectFooterItem)
 +     PopoverMenuItemCellView : TableCellView       check + icon + filterMatchRanges highlight
 ```
@@ -287,8 +287,17 @@ let package = Package(
             ]
         ),
         .target(name: "TestingSupport", dependencies: ["IDEKitCore", "IDEKit"], path: "Tests/TestingSupport"),
-        .testTarget(name: "IDEKitCoreTests", dependencies: ["IDEKitCore", "TestingSupport"]),
-        .testTarget(name: "IDEKitTests", dependencies: ["IDEKit", "TestingSupport"]),
+        .testTarget(name: "TestingSupportTests", dependencies: ["TestingSupport"]),
+        .testTarget(name: "IDEKitCoreTests", dependencies: ["IDEKitCore"]),
+        .testTarget(
+            name: "IDEKitTests",
+            dependencies: [
+                "IDEKit",
+                "TestingSupport",
+                .product(name: "AppKitPlus", package: "AppKitPlus-Release"),
+                .product(name: "UIFoundation", package: "UIFoundation"),
+            ]
+        ),
     ]
 )
 ```
@@ -351,8 +360,8 @@ public struct DocumentTab<Entry: EditorNavigationEntry>: Hashable, Identifiable,
 public struct EditorPane<Entry: EditorNavigationEntry>: Hashable, Identifiable, Sendable {
     public typealias ID = EditorPaneIdentifier
     public let id: ID
-    public var tabs: [DocumentTab<Entry>]
-    public var activeTabIdentifier: DocumentTabIdentifier
+    public internal(set) var tabs: [DocumentTab<Entry>]
+    public internal(set) var activeTabIdentifier: DocumentTabIdentifier
     public var activeTab: DocumentTab<Entry> { get }
     public var activeTabIndex: Int { get }
     public var isEmpty: Bool { get }
@@ -399,13 +408,13 @@ public struct EditorArea<Entry: EditorNavigationEntry>: Hashable, Sendable {
 public struct TabBarItem<TabIdentifier: Hashable & Sendable, Icon: Hashable & Sendable>: Hashable, Identifiable, Sendable {
     public typealias ID = TabIdentifier
     public let id: ID
-    public var title: String
-    public var icon: Icon?
+    public let title: String
+    public let icon: Icon?
 }
 
 public struct TabBarSnapshot<TabIdentifier: Hashable & Sendable, Icon: Hashable & Sendable>: Hashable, Sendable {
-    public var items: [TabBarItem<TabIdentifier, Icon>]
-    public var activeIndex: Int
+    public let items: [TabBarItem<TabIdentifier, Icon>]
+    public let activeIndex: Int
 }
 
 // MARK: - Activity Reporting & Scheduling
@@ -500,7 +509,7 @@ public final class EditorJumpBarAdapter<Item: NSPopUpPathItem> {
     public var isPaneFocused: Bool
     public var onSelectItem: ((Item, NSEvent.ModifierFlags) -> Void)?
     public var contextMenuProvider: ((Item) -> NSMenu?)?
-    public init(pathControl: EditorJumpBarPathControl)
+    public init(pathControl: NSPopUpPathControl)
     public func display(_ item: Item?)
 }
 
@@ -686,12 +695,12 @@ C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验
 
 C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1–9（已完成）
    - 验收：在默认构型与 `--disable-default-traits` 构型分别执行 `queued-build swift test`；静态 grep `Sources/` 确认零 `RxSwift`/`CocoaCoordinator`/`SnapKit`/`SFSymbols`/`SourceEditor`/`localizedStandardContains` → 退出码 0、0 警告、全部测试通过
-   - 证据：默认与 `--disable-default-traits` 构型全量 `swift test` 均退出码 0、0 警告，各通过 49 tests in 13 suites（2 + 31 + 16）；静态扫描确认零禁用依赖与 `localizedStandardContains`。
+   - 证据：默认与 `--disable-default-traits` 构型全量 `swift test` 均退出码 0、0 警告，各通过 50 tests in 13 suites（2 + 32 + 16）；静态扫描确认零禁用依赖与 `localizedStandardContains`。
 
 ## 实测结果
 
-- **默认构型（`AppleInternal` 开）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码 `0`，0 警告，**49 tests in 13 suites passed**（`TestingSupportTests` 2/1，`IDEKitTests` 31/6，`IDEKitCoreTests` 16/6）。
-- **公开构型（`--disable-default-traits`，`AppleInternal` 关）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public` → 退出码 `0`，0 警告，**49 tests in 13 suites passed**。
+- **默认构型（`AppleInternal` 开）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码 `0`，0 警告，**50 tests in 13 suites passed**（`TestingSupportTests` 2/1，`IDEKitTests` 32/6，`IDEKitCoreTests` 16/6）。
+- **公开构型（`--disable-default-traits`，`AppleInternal` 关）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public` → 退出码 `0`，0 警告，**50 tests in 13 suites passed**。
 - **土耳其语 Locale 回归**：`LC_ALL=tr_TR.UTF-8 LANG=tr_TR.UTF-8` 下 `IDEKitCoreTests.NavigatorTextFilterAndRankingTests` → 退出码 `0`，全部通过。
 - **静态隔离检查**：`IDEKitCore` 零外部依赖、零 `AppKit`；全仓 `Sources/` 零 `RxSwift`、`CocoaCoordinator`、`SnapKit`、`SFSymbols`、`Ifrit`、`FuzzySearch`、`SourceEditor` 与 `localizedStandardContains`。
 
@@ -712,3 +721,4 @@ C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1�
 | 2026-12-22 | Accepted | 用户批准提案，初始化 `IDEKit` 仓库并开始按步实现。 |
 | 2026-12-22 | 泛型适配器内部代理与 `FilterFieldStateObservation` | 泛型适配器改用内部非泛型 `@MainActor NSObject` 代理对接 `AppKitPlus`（规避 Swift 泛型类不可声明 `@objc` 限制）；`FilterFieldStateStoring` 观察返回值改为自取消的 `FilterFieldStateObservation`，避免析构时误从 `NotificationCenter.default` 注销造成泄漏。 |
 | 2026-12-22 | 第 1 轮自审修复与裁决 | 修复 `NaN` 钳位崩溃、`NSView+Skeleton` 快速隐藏再显示破坏文本属性、`NavigatorTabViewController` 首次默认选末位/残余 tooltip/`autosaveName` 覆盖、`TitleActivityIndicatorView` 不确定旋转状态机、`SkeletonPlaceholderView` 高图标约束冲突、`NavigationStackChange` 缩减重建与 Glass 模式选择器间距，并补齐行为清单回归测试；保留 Xcode 27 标题环不确定态隐藏计数徽标设计并记入 `ReviewDecisions.md`。 |
+| 2026-12-22 | 第 2 轮自审修复与对齐 | 修复 `NSView+Skeleton` 圆角钳位与 `lineHeight` 守卫、`TitleActivityIndicatorView` 独立 `rollbackGeneration`、多适配器共享分组下 Clear Recents 状态覆写、`OpenQuicklyRanking` `NaN` 严格弱序、先设 `autosaveName` 恢复、`ToolbarActivityView` 对比度刷新、`NavigationPopoverAdapter` 空子菜单过滤、`AreaSegmentedControl` 重复点击复原、`TitleToolbarItem` 换报告同文案收缩，补齐剩余行为测试并修正 `AGENTS.md` 与提案细节。 |

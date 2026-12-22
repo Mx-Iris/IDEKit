@@ -139,6 +139,21 @@ struct EditorAreaStateMachineTests {
         #expect(didSelectAdjacent)
         #expect(area.focusedPane.activeTabIdentifier == secondTabIdentifier)
 
+        // Closing a tab removes it while keeping remaining tabs; closing the sole non-empty tab
+        // in a pane empties the tab instead of removing the last tab from the pane.
+        let didCloseInactiveTab = area.closeTab(existingFirstTab)
+        #expect(didCloseInactiveTab)
+        #expect(area.focusedPane.tabs.map(\.id) == [secondTabIdentifier])
+        #expect(area.focusedPane.activeTabIdentifier == secondTabIdentifier)
+        let didReopenFirst = area.open(firstEntry, in: .newTab)
+        #expect(didReopenFirst == initialPaneIdentifier)
+        #expect(area.focusedPane.tabs.count == 2)
+        let reopenedTabIdentifier = area.focusedPane.activeTabIdentifier
+        let didCloseActiveTab = area.closeTab(reopenedTabIdentifier)
+        #expect(didCloseActiveTab)
+        #expect(area.focusedPane.tabs.map(\.id) == [secondTabIdentifier])
+        #expect(area.focusedPane.activeTabIdentifier == secondTabIdentifier)
+
         // Next editor pane creates a second pane when only one exists.
         let secondPaneIdentifier = area.open(thirdEntry, in: .nextEditorPane)
         #expect(secondPaneIdentifier != initialPaneIdentifier)

@@ -120,16 +120,21 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
     /// Optional `UserDefaults` key persisting the last selected tab index.
     public var autosaveName: String? {
         didSet {
-            guard let autosaveName,
-                  let savedIndex = UserDefaults.standard.object(forKey: autosaveName) as? Int,
-                  savedIndex >= 0,
-                  savedIndex < tabView.numberOfTabViewItems,
-                  savedIndex < segmentedControl.segmentCount
-            else { return }
+            let itemCount = min(tabView.numberOfTabViewItems, segmentedControl.segmentCount)
+            guard let savedIndex = savedAutosaveIndex(forItemCount: itemCount) else { return }
             tabView.selectTabViewItem(at: savedIndex)
             segmentedControl.selectedSegment = savedIndex
             handSegmentedControlBarToSelectedPage()
         }
+    }
+
+    private func savedAutosaveIndex(forItemCount itemCount: Int) -> Int? {
+        guard let autosaveName,
+              let savedIndex = UserDefaults.standard.object(forKey: autosaveName) as? Int,
+              savedIndex >= 0,
+              savedIndex < itemCount
+        else { return nil }
+        return savedIndex
     }
 
     private var tabItems: [NavigatorTabItem] = []
@@ -274,7 +279,7 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
         if items.isEmpty {
             fallbackIndex = NSNotFound
         } else if currentIndex == NSNotFound || currentIndex < 0 {
-            fallbackIndex = 0
+            fallbackIndex = savedAutosaveIndex(forItemCount: items.count) ?? 0
         } else {
             fallbackIndex = min(currentIndex, items.count - 1)
         }

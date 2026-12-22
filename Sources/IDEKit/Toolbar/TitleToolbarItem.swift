@@ -195,12 +195,18 @@ public final class TitleToolbarItem: NSToolbarItem {
     public func applyActivity(_ state: ToolbarActivityState, animated: Bool) {
         guard let activityIndicator else { return }
         activityIndicator.apply(state, animated: animated)
-        if state.reportIdentifier != activityReportIdentifier {
+        let didChangeReport = state.reportIdentifier != activityReportIdentifier
+        if didChangeReport {
             activityReportIdentifier = state.reportIdentifier
             hoverMaximumWidth = 0
         }
         let nextActivityText = state.reportIdentifier == nil ? nil : state.segments.plainText(primarySeparator: " \u{2022} ")
-        guard nextActivityText != activityText else { return }
+        guard nextActivityText != activityText else {
+            if didChangeReport {
+                updateWidthLimits()
+            }
+            return
+        }
         activityText = nextActivityText
         updateSubtitle(animated: animated)
     }

@@ -62,12 +62,15 @@ public final class TitleActivityIndicatorView: NSControl {
     private var shouldRotateWithSpring = false
     private var rotations: CGFloat = 0
     private var isRollingBack = false
+    package var isRollingBackForTesting: Bool { isRollingBack }
+    package var rollbackResetDuration: TimeInterval = TitleActivityIndicatorView.rollbackDuration
     private var collapseCenter = false
     private var centerWasCollapsed = false
     private var showingCompletionContent = false
     private var activityCount = 0
     private var sequenceGeneration = 0
     private var rotationGeneration = 0
+    private var rollbackGeneration = 0
     package private(set) var indeterminateStepCount = 0
 
     package var isRotatingIndeterminately: Bool {
@@ -284,7 +287,7 @@ public final class TitleActivityIndicatorView: NSControl {
         animateShapeProgress(to: centerWasCollapsed && !isComplete ? 1 : visual, spring: Self.valueSpring)
         animate(trackLayer, keyPath: "opacity", to: isComplete ? 0 : 1, spring: Self.valueSpring)
 
-        if let oldFraction, let newFraction, newFraction < oldFraction, !isComplete {
+        if let oldFraction, let newFraction, newFraction < oldFraction, !isComplete, !wasComplete {
             rollBack()
         }
         if isIndeterminate != wasIndeterminate {
@@ -306,6 +309,7 @@ public final class TitleActivityIndicatorView: NSControl {
     private func jumpToEndOfRun() {
         sequenceGeneration += 1
         rotationGeneration += 1
+        rollbackGeneration += 1
         shouldRotateLinearly = false
         shouldRotateWithSpring = false
         isRollingBack = false
@@ -326,6 +330,7 @@ public final class TitleActivityIndicatorView: NSControl {
     private func jumpToRun(fractionCompleted: Double?) {
         sequenceGeneration += 1
         rotationGeneration += 1
+        rollbackGeneration += 1
         shouldRotateWithSpring = false
         isRollingBack = false
         centerWasCollapsed = false
@@ -391,10 +396,11 @@ public final class TitleActivityIndicatorView: NSControl {
     private func rollBack() {
         guard !isRollingBack else { return }
         isRollingBack = true
-        let generation = sequenceGeneration
+        rollbackGeneration += 1
+        let generation = rollbackGeneration
         animateRotation(to: rotations + 1, spring: Self.rollbackSpring)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.rollbackDuration) { [weak self] in
-            guard let self, self.sequenceGeneration == generation else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + rollbackResetDuration) { [weak self] in
+            guard let self, self.rollbackGeneration == generation else { return }
             self.isRollingBack = false
         }
     }

@@ -165,7 +165,8 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
     private let recentFiltersGroupIdentifier: String
     private let stateStore: any FilterFieldStateStoring
 
-    private var lastSyncedState: Data?
+    private var lastStoreState: Data?
+    private var lastFieldEncodedState: Data?
     private var lastTokenTerms: [NavigatorTextFilter.Term] = []
     private var isTakingUpSavedState = false
 
@@ -300,16 +301,23 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
 
     private func saveState() {
         let encodedState = filterField.encodedState
-        guard encodedState != lastSyncedState else { return }
-        lastSyncedState = encodedState
+        guard encodedState != lastFieldEncodedState else { return }
+        lastFieldEncodedState = encodedState
+        lastStoreState = encodedState
         stateStore.setFilterFieldState(encodedState, forGroup: recentFiltersGroupIdentifier)
     }
 
     private func takeUpSavedState(_ savedState: Data?) {
-        lastSyncedState = savedState
-        guard let savedState else { return }
+        lastStoreState = savedState
+        guard let savedState else {
+            lastFieldEncodedState = filterField.encodedState
+            return
+        }
         isTakingUpSavedState = true
-        defer { isTakingUpSavedState = false }
+        defer {
+            isTakingUpSavedState = false
+            lastFieldEncodedState = filterField.encodedState
+        }
         do {
             try filterField.restoreState(from: savedState)
         } catch {
@@ -321,7 +329,7 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
 
     private func takeUpStateSavedElsewhere() {
         let latestSavedState = stateStore.filterFieldState(forGroup: recentFiltersGroupIdentifier)
-        guard latestSavedState != lastSyncedState,
+        guard latestSavedState != lastStoreState,
               filterField.filterTokens.isEmpty,
               filterField.editingString.isEmpty,
               filterField.currentEditor() == nil

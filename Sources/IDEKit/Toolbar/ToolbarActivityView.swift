@@ -60,6 +60,10 @@ public final class ToolbarActivityView: NSControl {
     package var shownRingValue: ActivityProgressRing.Value? {
         indicatorView.progressRing.isHidden ? nil : indicatorView.progressRing.value
     }
+    package var progressRingForTesting: ActivityProgressRing {
+        indicatorView.progressRing
+    }
+    package var hoverEndDelay: TimeInterval = ToolbarActivityView.leadingPickerHoverEndDelay
 
     private let metrics: Metrics
     package private(set) var leadingPickerHoverState: LeadingPickerHoverState = .notHovered
@@ -451,7 +455,7 @@ public final class ToolbarActivityView: NSControl {
             }
         }
         leadingPickerHoverEndTask = task
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.leadingPickerHoverEndDelay, execute: task)
+        DispatchQueue.main.asyncAfter(deadline: .now() + hoverEndDelay, execute: task)
     }
 
     package func setLeadingPickerHoverState(_ newState: LeadingPickerHoverState) {
@@ -536,6 +540,7 @@ public final class ToolbarActivityView: NSControl {
     @objc private func accessibilityDisplayOptionsDidChange() {
         updateLegacyBackgroundState()
         indicatorView.needsDisplay = true
+        indicatorView.progressRing.needsDisplay = true
     }
 
     private func updateLegacyBackgroundState() {

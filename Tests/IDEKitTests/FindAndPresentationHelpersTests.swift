@@ -158,6 +158,15 @@ struct FindAndPresentationHelpersTests {
         placeholder.isPresentingPlaceholder = true
         #expect(!placeholder.isHidden)
         #expect(placeholder.isPulsing)
+
+        // Removing from window stops pulsing; reparenting into another window restarts pulsing.
+        placeholder.removeFromSuperview()
+        #expect(!placeholder.isPulsing)
+        let secondHost = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 320, height: 240))
+        defer { secondHost.tearDown() }
+        secondHost.host(placeholder)
+        #expect(placeholder.isPulsing)
+
         placeholder.isPresentingPlaceholder = false
         #expect(placeholder.isHidden)
         #expect(!placeholder.isPulsing)
@@ -185,6 +194,22 @@ struct FindAndPresentationHelpersTests {
         #expect(textView.isEditable)
         #expect(textView.isSelectable)
         #expect(textView.textColor == .systemBlue)
+
+        // Narrow bounds and non-positive lineHeight must clamp cornerRadius safely and never emit
+        // inverted/empty bars.
+        let narrowView = NSView(frame: NSRect(x: 0, y: 0, width: 14, height: 40))
+        host.host(narrowView)
+        narrowView.frame = NSRect(x: 0, y: 0, width: 14, height: 40)
+        narrowView.showSkeleton(using: .default)
+        narrowView.layoutSubtreeIfNeeded()
+        #expect(narrowView.skeletonMaskPathBoundingBox?.width == 4)
+        narrowView.hideSkeleton(animated: false)
+
+        let zeroHeightConfig = NSView.SkeletonConfiguration(lineHeight: 0, lineSpacing: 8, cornerRadius: 12)
+        narrowView.showSkeleton(using: zeroHeightConfig)
+        narrowView.layoutSubtreeIfNeeded()
+        #expect(narrowView.skeletonMaskPathBoundingBox == nil)
+        narrowView.hideSkeleton(animated: false)
     }
 
     @MainActor

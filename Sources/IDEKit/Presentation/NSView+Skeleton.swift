@@ -181,6 +181,11 @@ public extension NSView {
     package var isShowingSkeletonOverlay: Bool {
         skeletonState.overlayView != nil
     }
+
+    @MainActor
+    package var skeletonMaskPathBoundingBox: CGRect? {
+        skeletonState.overlayView?.maskPathBoundingBox
+    }
 }
 
 // MARK: - Associated State & Overlay View
@@ -236,6 +241,10 @@ private final class SkeletonOverlayView: NSView {
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
+    var maskPathBoundingBox: CGRect? {
+        shapeMaskLayer.path?.boundingBoxOfPath
+    }
+
     private func setupLayers() {
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
@@ -276,8 +285,9 @@ private final class SkeletonOverlayView: NSView {
             backgroundLayer.frame = currentBounds
             setupMaskShape(bounds: currentBounds)
 
-            let angleRadians = configuration.angle * .pi / 180.0
-            let extraWidth = currentBounds.height * abs(tan(angleRadians))
+            let angleRadians = (configuration.angle.isFinite ? configuration.angle : 0) * .pi / 180.0
+            let tangent = tan(angleRadians)
+            let extraWidth = tangent.isFinite ? currentBounds.height * abs(tangent) : 0
             let totalWidth = currentBounds.width + extraWidth + (currentBounds.width * 1.5)
             let totalHeight = currentBounds.height * 2.0
 
@@ -294,16 +304,32 @@ private final class SkeletonOverlayView: NSView {
     }
 
     private func setupMaskShape(bounds: CGRect) {
-        let path = CGMutablePath()
-        guard bounds.width > 0, bounds.height > 0 else { return }
+        guard bounds.width.isFinite, bounds.height.isFinite,
+              bounds.width > 0, bounds.height > 0,
+              configuration.contentInsets.width.isFinite, configuration.contentInsets.height.isFinite,
+              configuration.lineHeight.isFinite, configuration.lineHeight > 0,
+              configuration.lineSpacing.isFinite
+        else {
+            shapeMaskLayer.path = nil
+            return
+        }
 
-        var currentY = configuration.contentInsets.height
         let startX = configuration.contentInsets.width
         let maximumAvailableWidth = bounds.width - (configuration.contentInsets.width * 2)
-        guard maximumAvailableWidth > 0 else { return }
+        guard maximumAvailableWidth > 0 else {
+            shapeMaskLayer.path = nil
+            return
+        }
 
         let effectiveRowHeight = configuration.lineHeight + configuration.lineSpacing
-        guard effectiveRowHeight > 0 else { return }
+        guard effectiveRowHeight > 0 else {
+            shapeMaskLayer.path = nil
+            return
+        }
+
+        let path = CGMutablePath()
+        let rawCornerRadius = configuration.cornerRadius.isFinite ? max(0, configuration.cornerRadius) : 0
+        var currentY = configuration.contentInsets.height
         var rowIndex = 0
 
         while currentY < bounds.height {
@@ -314,10 +340,11 @@ private final class SkeletonOverlayView: NSView {
                 lineWidth = maximumAvailableWidth * widthRatio
             }
             let barRect = CGRect(x: startX, y: currentY, width: lineWidth, height: configuration.lineHeight)
+            let clampedCornerRadius = min(rawCornerRadius, barRect.width / 2, barRect.height / 2)
             let roundedRect = CGPath(
                 roundedRect: barRect,
-                cornerWidth: configuration.cornerRadius,
-                cornerHeight: configuration.cornerRadius,
+                cornerWidth: clampedCornerRadius,
+                cornerHeight: clampedCornerRadius,
                 transform: nil
             )
             path.addPath(roundedRect)
@@ -325,7 +352,7 @@ private final class SkeletonOverlayView: NSView {
             rowIndex += 1
         }
 
-        shapeMaskLayer.path = path
+        shapeMaskLayer.path = path.isEmpty ? nil : path
     }
 
     func startAnimating() {

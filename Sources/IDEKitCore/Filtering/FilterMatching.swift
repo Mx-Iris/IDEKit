@@ -101,9 +101,11 @@ public enum OpenQuicklyRanking {
                 return max(currentMaximum, clampedEnd)
             }
 
+            let rawWeight = verdict.result?.relevanceWeight ?? 0
+            let rawSecondaryWeight = verdict.result?.secondaryRelevanceWeight ?? 0
             let key = RankingKey(
-                weight: verdict.result?.relevanceWeight ?? 0,
-                secondaryWeight: verdict.result?.secondaryRelevanceWeight ?? 0,
+                weight: rawWeight.isNaN ? -.infinity : rawWeight,
+                secondaryWeight: rawSecondaryWeight.isNaN ? -.infinity : rawSecondaryWeight,
                 matchesOwnName: lastMatchEnd <= displayNameLength,
                 firstMatchLocation: firstMatchLocation,
                 displayNameLength: displayNameLength,

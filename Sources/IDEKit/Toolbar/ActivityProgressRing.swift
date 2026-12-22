@@ -29,6 +29,7 @@ public final class ActivityProgressRing: LayerBackedView {
     private let ringLayer = CALayer()
     private let trackLayer = CAShapeLayer()
     package let arcLayer = CAShapeLayer()
+    package private(set) var updateLayerCallCount = 0
 
     public init(ringSize: CGFloat = 16) {
         self.ringSize = ringSize
@@ -86,6 +87,7 @@ public final class ActivityProgressRing: LayerBackedView {
 
     public override func updateLayer() {
         super.updateLayer()
+        updateLayerCallCount += 1
         trackLayer.strokeColor = Self.trackColor(
             in: effectiveAppearance,
             increasesContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast

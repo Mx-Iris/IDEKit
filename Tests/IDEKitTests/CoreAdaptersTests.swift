@@ -217,16 +217,25 @@ struct CoreAdaptersTests {
         )
 
         let token = try #require(firstAdapter.filterTokenField(firstField, tokensFor: "NSObject")?.first)
+        let secondToken = try #require(firstAdapter.filterTokenField(firstField, tokensFor: "NSView")?.first)
         firstField.filterTokens = [token]
-        firstAdapter.filterTokenFieldDidChangeFilter(firstField)
+        // Replacing tokens moves `token` into NSFilterTokenField's recent filters list.
+        firstField.filterTokens = [secondToken]
         #expect(store.deliveredNotificationCount >= 1)
         #expect(secondAdapter.currentFilter.terms.isEmpty)
 
-        // Posting NSMenu.didSendActionNotification triggers saveState (Clear Recents contract).
-        let previousEncodedState = store.filterFieldState(forGroup: "shared-group")
-        firstField.filterTokens = []
+        // Genuine Clear Recents contract: clearRecentFilters() does NOT notify the delegate, so
+        // store stays stale until NSMenu.didSendActionNotification triggers saveState().
+        let stateWithRecents = try #require(store.filterFieldState(forGroup: "shared-group"))
+        let deliveriesBeforeClear = store.deliveredNotificationCount
+        firstField.clearRecentFilters()
+        #expect(store.filterFieldState(forGroup: "shared-group") == stateWithRecents)
+        #expect(store.deliveredNotificationCount == deliveriesBeforeClear)
+
         NotificationCenter.default.post(name: NSMenu.didSendActionNotification, object: nil)
-        #expect(store.filterFieldState(forGroup: "shared-group") != previousEncodedState)
+        #expect(store.filterFieldState(forGroup: "shared-group") != stateWithRecents)
+        #expect(store.filterFieldState(forGroup: "shared-group") == firstField.encodedState)
+        #expect(store.deliveredNotificationCount > deliveriesBeforeClear)
         _ = secondAdapter
     }
 
@@ -279,6 +288,23 @@ struct CoreAdaptersTests {
         let cacheFooterItem = try #require(controller.footerItems.last)
         let shouldClose = delegate.navigationPopoverController?(controller, didSelect: cacheFooterItem)
         #expect(shouldClose == false)
+
+        // Pushing an empty-sections (footer-only) submenu and filtering must NEVER leak root items into it.
+        let emptySectionsSubmenu = NavigationPopoverContent<String>(
+            sections: [],
+            footerItems: [.init(identifier: "footer-only", title: "Add Custom…")]
+        )
+        let emptyLevelAdapter = NavigationPopoverAdapter<String>()
+        emptyLevelAdapter.content = NavigationPopoverContent(
+            sections: [.init(title: "Root", items: [.init(identifier: "root-view", title: "UIView")])],
+            footerItems: [.init(identifier: "empty-sub", title: "Empty Submenu", submenu: emptySectionsSubmenu)]
+        )
+        let emptyLevelController = emptyLevelAdapter.makePopoverController()
+        let emptyLevelDelegate = try #require(emptyLevelController.delegate)
+        let emptySubmenuFooter = try #require(emptyLevelController.footerItems.first)
+        #expect(emptyLevelDelegate.navigationPopoverController?(emptyLevelController, didSelect: emptySubmenuFooter) == false)
+        emptyLevelDelegate.navigationPopoverController?(emptyLevelController, filterStringDidChange: "uiview")
+        #expect((emptyLevelController.filteredItems ?? []).isEmpty)
 
         // Selecting a leaf item reports via callback on close.
         var chosenItems: [String] = []
