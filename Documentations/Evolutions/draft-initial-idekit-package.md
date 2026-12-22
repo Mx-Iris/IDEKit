@@ -635,18 +635,18 @@ C1. **检查点：`IDEKitCore` 零外部依赖与纯 Swift 独立性验收** —
    - 验收：运行 `queued-build swift test --filter IDEKitTests.ToolbarActivity` 与 `ToolbarPopoverPicker` 测试 → 退出码 0，全部通过
    - 证据：`swift test --filter IDEKitTests.ToolbarActivityAndPickerTests` 退出码 0，0 警告，4 tests in 1 suite passed。
 
-6. **实现 `IDEKit` 分栏与导航器容器** —— 改动地图第 18–20 行及对应测试
+6. **实现 `IDEKit` 分栏与导航器容器** —— 改动地图第 18–20 行及对应测试（已完成）
    - 依赖：步骤 1
    - 行为：
-     - `EditorSplitView` 绘制 3 pt 裁剪顶部安全区的分割线，并在移除子视图后通过 Metal 离屏渲染验证无残影残留
+     - `EditorSplitView` 绘制 3 pt 裁剪顶部安全区的分割线，并在移除子视图后通过离屏渲染验证无残影残留
      - `NavigatorTabViewController` 在 `view` 未加载前调用 `setTabItems` 无负几何警告，正确转发 `preferredFirstResponder`，`setActivity(_:forTabAt:)` 控制标签活动点，`underSegmentedControl` 同帧同步悬浮栏安全区
-     - `AreaSegmentedControl` 固有高度 27 pt 并响应选中态切换；`IDENavigationController` 显式隐藏 `navigationBar`
+     - `AreaSegmentedControl` 固有高度 27 pt 并响应选中态切换（同步修复反选恢复 `normalImage`）；`IDENavigationController` 显式隐藏 `navigationBar`
    - 验收：运行 `queued-build swift test --filter IDEKitTests.EditorSplitView`、`NavigatorTab`、`IDENavigationController` 测试 → 退出码 0，全部通过
-   - 证据：（实现时填）
+   - 证据：`SplitAndNavigatorContainerTests`（4 项测试）与 `IDEKitTests` 14 tests in 4 suites 退出码 0、0 警告全部通过。
 
-C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验收** —— 依赖：步骤 4、5、6
+C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验收** —— 依赖：步骤 4、5、6（已完成）
    - 验收：默认构型（`AppleInternal` 开）与 `--disable-default-traits`（`AppleInternal` 关）分别执行 `queued-build swift test` → 两者退出码均为 0、0 警告，确认无私有 API 泄漏到公开构型
-   - 证据：（实现时填）
+   - 证据：默认与 `--disable-default-traits` 构型全量 `swift test` 均退出码 0、0 警告，各通过 30 tests in 11 suites（1 + 14 + 15）。
 
 7. **实现 `IDEKit` 核心 `AppKitPlus` 脱 Rx 适配器** —— 改动地图第 21–24 行及对应测试
    - 依赖：步骤 2、3、5
