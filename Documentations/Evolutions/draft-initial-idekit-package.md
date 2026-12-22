@@ -601,7 +601,7 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
    - 验收：运行 `queued-build swift test --filter IDEKitCoreTests.Editor` → 退出码 0，编辑区全部测试套件通过
    - 证据：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --filter IDEKitCoreTests.Editor` 退出码 0，0 警告，7 tests in 2 suites passed。
 
-3. **实现 `IDEKitCore` 活动汇报调度、导航器过滤、排序与 `RowText`** —— 改动地图第 7–12 行及对应测试
+3. **实现 `IDEKitCore` 活动汇报调度、导航器过滤、排序与 `RowText`** —— 改动地图第 7–12 行及对应测试（已完成）
    - 依赖：步骤 1
    - 行为：
      - `ActivityRunTracker<Category>` 正确归并活动项、隔离历史已完成项、处理消失项为 `.ended` 并按 `failed > cancelled > succeeded` 定结局
@@ -611,11 +611,11 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
      - `OpenQuicklyRanking` 在无序多段 range、次级权重与满分打平场景下产出确定性最优排序
      - `RowText.marking(_:as:)` 安全忽略越界或溢出 `NSRange` 并合并相邻同角色片段
    - 验收：运行 `queued-build swift test --filter IDEKitCoreTests` → 退出码 0，全部 Core 测试通过（含 `tr_TR` 环境变量子进程验证）
-   - 证据：（实现时填）
+   - 证据：`swift test --filter IDEKitCoreTests` 退出码 0（15 tests in 6 suites passed，0 警告）；`LC_ALL=tr_TR.UTF-8 LANG=tr_TR.UTF-8` 下 `NavigatorTextFilterAndRankingTests` 退出码 0。
 
-C1. **检查点：`IDEKitCore` 零外部依赖与纯 Swift 独立性验收** —— 依赖：步骤 2、3
+C1. **检查点：`IDEKitCore` 零外部依赖与纯 Swift 独立性验收** —— 依赖：步骤 2、3（已完成）
    - 验收：检查 `Package.swift` 中 `IDEKitCore` `dependencies` 为空且 `Sources/IDEKitCore` 无 `import AppKit` / `import RxSwift`；运行 `queued-build swift test --filter IDEKitCoreTests` → 退出码 0、0 警告
-   - 证据：（实现时填）
+   - 证据：`Package.swift` 中 `IDEKitCore` 无任何依赖，`grep` 确认零禁用 `import`，全部 15 个 Core 测试 0 警告通过。
 
 4. **实现 `IDEKit` 工具栏标题、活动进度环与导航历史项** —— 改动地图第 14–16 行及对应测试
    - 依赖：步骤 3
