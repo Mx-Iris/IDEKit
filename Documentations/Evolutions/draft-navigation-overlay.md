@@ -107,14 +107,14 @@ Machina 是看反汇编、引用和类型的工具，同时开三四个分栏对
 | `Sources/IDEKit/NavigationOverlay/NavigationOverlay.swift` · `NavigationOverlay` | 新增 | 公开入口：泛型标识与 `async` 结果 | 宿主调用 | 6 |
 | `Sources/IDEKit/NavigationOverlay/NavigationOverlay+EditorPane.swift` | 新增 | 收 `EditorLayout` 的便捷入口 | 编辑区一行接入 | 7 |
 | `Examples/IDEKitExample/IDEKitExample.xcodeproj` | 新增 | 只放演示页的 macOS App，源码目录与磁盘同步，引用本地包 `../..` | IDEKit 没有能打开看的地方 | 4 |
-| `Examples/IDEKitExample/IDEKitExample/`：`AppDelegate`、`DemoBrowserWindowController`、`DemoCatalog` | 新增 | 左侧演示列表、右侧演示页；启动参数可直接进某一页、某个状态 | 截图验收时不用点击 | 4 |
+| `Examples/IDEKitExample/IDEKitExample/`：`AppDelegate`、`ExampleLaunchArguments`、`Browser/`、`Catalog/` | 新增 | 左侧演示列表、右侧演示页；启动参数可直接进某一页、某个状态 | 截图验收时不用点击 | 4 |
 | 同上 · `Demos/NavigationOverlayDemoViewController.swift` | 新增 | 三个分栏的编辑区，按钮与 ⌘J 弹出浮层 | 演示与验收 | 4、7 |
 | `Tests/IDEKitCoreTests/EditorPaneTargetTests.swift` | 新增 | 目标清单、方向键规则、`open(_:at:)` | 核心规则 | 1、2 |
 | `Tests/IDEKitTests/NavigationOverlayTests.swift` | 新增 | 几何、会话、按键、取消路径 | 浮层行为 | 3、5–7 |
 | `Documentations/Guides/NavigationOverlay.md` | 新增 | 使用指南 | 宿主怎么接 | 7 |
 | `Documentations/Guides/EditorAreaAndAdapters.md` | 修改 | 补 `open(_:at:)`，链接到新指南 | 它是 `EditorArea` 的使用指南 | 7 |
 | `Documentations/Internal/AppKitRegressionContracts.md` | 修改 | 加「浮层窗口」一节 | 记录不能改坏的几条 | 7 |
-| `AGENTS.md`、`README.md` | 修改 | 示例 App 的位置与构建命令 | 新增了工程 | 4 |
+| `AGENTS.md`、`README.md`、`.gitignore` | 修改 | 示例 App 的位置、构建命令与启动参数；`.gitignore` 原来忽略所有 `.xcodeproj`，给示例工程开例外 | 新增了工程 | 4 |
 | `Documentations/README.md`、`Documentations/Evolutions/README.md` | 修改 | 登记指南与提案 | 索引 | 7 |
 
 ## 架构图
@@ -399,7 +399,7 @@ enum NavigationOverlayGeometry {
 ### 文档与示例
 
 - release note 写一句：新增分栏选择浮层 `NavigationOverlay`，以及 `EditorArea.open(_:at:)`。
-- 示例 App 按本地包的目录名找 IDEKit，所以只能从名为 `IDEKit` 的检出里构建；从 `.worktrees/IDEKit-<用途>` 构建时，先把工作树复制到名为 `IDEKit` 的临时目录（`UIFoundation` 的示例工程实测过同样的限制）。
+- 示例 App 按 `../..` 引用本地包，从任何检出（包括 `.worktrees/` 下的工作树）都能直接构建。
 
 ## 落地步骤
 
@@ -420,11 +420,11 @@ enum NavigationOverlayGeometry {
    - 行为：分栏的命中区向内缩 2 pt；右边与下边的插入条贴着边、粗 4 pt；插入条命中区两侧各 50 pt；重叠带里边优先于分栏；几何规则取同方向最近的目标；几何规则在没有更远目标时返回 `nil`
    - 验收：`queued-build swift test --filter NavigationOverlayTests` → 退出码 0（只有单元测试）
    - 证据：`queued-build swift test --filter NavigationOverlayTests` → 退出码 0，`Test run with 20 tests in 1 suite passed`；关掉默认 trait 再跑一次同样通过，零警告
-4. **示例 App 骨架** —— `Examples/IDEKitExample/`、`AGENTS.md`、`README.md`
+4. **[完成] 示例 App 骨架** —— `Examples/IDEKitExample/`、`AGENTS.md`、`README.md`
    - 依赖：无
    - 行为：打开后左侧是演示列表、右侧是所选演示页；启动参数能直接进某一页；浮层演示页显示左一右二三个分栏；包的两种 trait 配置构建不受影响
    - 验收：`swift-xcode-build build --project Examples/IDEKitExample/IDEKitExample.xcodeproj --scheme IDEKitExample` → 成功；带 `-IDEKitExampleDemo navigationOverlay` 启动后截图 → 看到三个分栏
-   - 证据：（实现时填）
+   - 证据：示例工程构建 → 退出码 0，`** BUILD SUCCEEDED **`，零警告；两种 trait 配置的测试各 98 个全部通过。截图：左侧列表选中 Navigation Overlay，右侧 Pane 1 占左半边、Pane 2 与 Pane 3 上下均分
 5. **窗口与高亮** —— `NavigationOverlayWindow.swift`、`NavigationOverlayHighlightView.swift`、`NavigationOverlaySession.swift`
    - 依赖：步骤 3、4
    - 行为：浮层盖住父窗口并随它缩放；浮层能成为 key 而父窗口仍是 main；插入条两端有圆点和对比描边，分栏高亮没有；提示文字为空时不显示胶囊；提示胶囊超出浮层时推回来；减弱动态效果时没有移动动画；VoiceOver 标题随高亮更新
@@ -470,3 +470,4 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 | 2026-12-22 | 可选工序：每步交给 subagent 实现 | 用户选择；主会话负责核对、重跑测试与提交 |
 | 2026-12-22 | 整组的边接受组内任一分栏作写法，返回值统一用最后一个分栏 | 宿主自己构造目标时不必知道代表是谁 |
 | 2026-12-22 | 形状枚举提到顶层，叫 `NavigationOverlayTargetShape`，原名留作 typealias | 嵌在泛型结构体里会随标识类型各不相同，非泛型的几何与会话收不了 |
+| 2026-12-22 | 示例 App 不必先复制成名为 `IDEKit` 的目录 | 实测从工作树直接构建成功；UIFoundation 的示例工程有这个限制，是因为它按 `../../UIFoundation` 引用 |

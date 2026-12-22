@@ -6,6 +6,7 @@
 - `Sources/IDEKit/`: macOS AppKit IDE shell layer (`Toolbar/`, `Containers/`, `Adapters/`, `Presentation/`, `Canvas/`), depending only on `IDEKitCore`, `UIFoundation`, and `AppKitPlus-Release`. Zero `RxSwift`, zero `CocoaCoordinator`, zero `SnapKit`, zero `SFSymbols`.
 - `Tests/TestingSupport/`: Shared test helpers (`TestWindowHost`, `InMemoryFilterFieldStateStore`, etc.). Not exported as a library product.
 - `Tests/IDEKitCoreTests/` & `Tests/IDEKitTests/`: Swift Testing suites.
+- `Examples/IDEKitExample/`: Demo browser app (not a package target), referencing this package as `../..` with its default traits.
 
 ## Hard Invariants
 
@@ -26,6 +27,18 @@
   queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public
   ```
 - Local dependency override: prefix with `USING_LOCAL_DEPENDENCIES=1` when testing against a sibling `UIFoundation` checkout (`AppKitPlus-Release` is declared via remote URL to match `UIFoundation`'s package identity without SwiftPM identity warnings).
+
+## Example App
+
+- Build (Xcode 27.1 or later, for the JSON project format). It builds from any checkout, `.worktrees/` included:
+  ```bash
+  queued-build swift-xcode-build build --project Examples/IDEKitExample/IDEKitExample.xcodeproj --scheme IDEKitExample --derived-data-path /Volumes/DerivedData/Agents.noindex/<agent>/DerivedData/IDEKitExample
+  ```
+- Launch arguments, for opening a page without a click: `-IDEKitExampleDemo <identifier>` picks the page (`navigationOverlay`), `-IDEKitExampleState <state>` is handed to that page. Unknown values are ignored.
+  ```bash
+  open -g -n <path>/IDEKitExample.app --args -IDEKitExampleDemo navigationOverlay
+  ```
+- To add a page, put its view controller under `IDEKitExample/Demos/` and append a `Demo` to `DemoCatalog.all`. The source folder is synchronized with the project, so the project file needs no edit.
 
 ## Documentation
 

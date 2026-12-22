@@ -1,0 +1,17 @@
+import AppKit
+
+/// Every page of the example app, in sidebar order. To add one, put its view controller under
+/// `Demos/` and append a `Demo` here.
+@MainActor
+enum DemoCatalog {
+    static let all: [Demo] = [
+        Demo(identifier: "navigationOverlay", title: "Navigation Overlay") { _ in
+            NavigationOverlayDemoViewController()
+        },
+    ]
+
+    /// The index of the demo `identifier` names, or the first one when it names none.
+    static func initialIndex(for identifier: String?) -> Int {
+        all.firstIndex { $0.identifier == identifier } ?? 0
+    }
+}

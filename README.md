@@ -44,6 +44,16 @@ var editorArea = EditorArea<SymbolStep>()
 editorArea.open(SymbolStep(symbolName: "NSView", detail: "Class"), in: .focusedTab)
 ```
 
+## Example App
+
+Open `Examples/IDEKitExample/IDEKitExample.xcodeproj` in Xcode 27.1 or later and run the `IDEKitExample` scheme, or build it from the command line:
+
+```bash
+xcodebuild -project Examples/IDEKitExample/IDEKitExample.xcodeproj -scheme IDEKitExample build
+```
+
+`-IDEKitExampleDemo <identifier>` opens a page at launch (`navigationOverlay`), and `-IDEKitExampleState <state>` starts that page in a given state. Unknown values are ignored.
+
 ## Documentation
 
 See [`Documentations/README.md`](Documentations/README.md) for architecture guides, AppKit regression contracts, and evolution proposals.

@@ -6,4 +6,6 @@
 xcuserdata/
 DerivedData/
 *.xcodeproj
+!/Examples/IDEKitExample/IDEKitExample.xcodeproj/
+project.xcworkspace/
 Package.resolved
