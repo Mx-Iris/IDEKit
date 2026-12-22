@@ -150,12 +150,12 @@ public struct EditorLayout: Hashable, Sendable {
 
     // MARK: - Locating
 
-    private enum Location: Equatable {
+    enum Location: Equatable {
         case root(itemIndex: Int)
         case child(itemIndex: Int, paneIndex: Int)
     }
 
-    private func location(of paneIdentifier: EditorPaneIdentifier) -> Location? {
+    func location(of paneIdentifier: EditorPaneIdentifier) -> Location? {
         for (itemIndex, item) in items.enumerated() {
             switch item {
             case .pane(let rootPaneIdentifier) where rootPaneIdentifier == paneIdentifier:

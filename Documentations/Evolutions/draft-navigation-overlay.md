@@ -1,6 +1,6 @@
 # Draft - 分栏选择浮层
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-22
 - **最后更新**: 2026-12-22
@@ -244,7 +244,7 @@ extension EditorArea {
 | 子分栏组里的分栏 | `.pane(p)`、`.newPane(cross, p)` |
 | 每个子分栏组，列在组内分栏之后 | `.newPane(side, 组内最后一个分栏)` |
 
-最后一行固定用组内**最后一个**分栏作代表，保证同一处位置只有一个值。`paneIdentifiers(spannedBy:)` 对它返回组内全部分栏，其余目标返回自己的一个分栏。
+最后一行固定用组内**最后一个**分栏作代表，保证同一处位置只有一个值。`paneIdentifiers(spannedBy:)` 对它返回组内全部分栏，其余目标返回自己的一个分栏。用组内别的分栏表示同一条边也认，返回值一律是代表写法；但两种写法作为枚举值不相等，拿外来的目标去清单里查找前要留意。
 
 **方向键规则**（照 0x837AE4、0x837360、0x838CB8 整理）。「前进」指右与下，「后退」指左与上；「自己的方向」指该分栏所在那一级的排列方向：
 
@@ -398,11 +398,11 @@ enum NavigationOverlayGeometry {
 
 界面验收都用示例 App：带启动参数在后台打开，直接落到要看的状态，再截图，不点击、不输入。
 
-1. **目标模型与方向键规则** —— `MoveDirection.swift`、`EditorPaneTarget.swift`、`EditorLayout.swift`
+1. **[完成] 目标模型与方向键规则** —— `MoveDirection.swift`、`EditorPaneTarget.swift`、`EditorLayout.swift`
    - 依赖：无
    - 行为：一个分栏给出自己、右边、下边三个目标；左右两栏给出六个目标；子分栏组里的分栏只有一条边，整组另有一条边；不含新分栏时只列分栏；整组的边跨越组内全部分栏；方向键规则表的每一行各有一个用例；从每个目标出发按任意方向，结果要么是 `nil`、要么在目标清单里
    - 验收：`queued-build swift test --filter EditorPaneTargetTests` → 退出码 0，输出以汇总行结尾（只有单元测试）
-   - 证据：（实现时填）
+   - 证据：`queued-build swift test --filter EditorPaneTargetTests` → 退出码 0，`Test run with 20 tests in 1 suite passed`；`--filter IDEKitCoreTests` → 退出码 0，36 个测试通过，零警告
 2. **打开到目标** —— `EditorArea.swift`
    - 依赖：步骤 1
    - 行为：打开到已有分栏时记入它的当前标签并取得焦点；打开到新分栏时插入位置与目标的边一致，新分栏的历史里只有这一条；只有一个分栏、选下边时根方向变成上下；选整组的边时插在整组之后；分栏已不存在时返回 `nil` 且状态不变；`addPane(placed:)` 的行为不变
@@ -461,3 +461,4 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 | 2026-12-22 | 方向枚举叫 `MoveDirection`，不带 Editor | 浮层本身不认识编辑器，画廊的键盘移动也用它 |
 | 2026-12-22 | 状态改为 Accepted | 用户批准，开始实现 |
 | 2026-12-22 | 可选工序：每步交给 subagent 实现 | 用户选择；主会话负责核对、重跑测试与提交 |
+| 2026-12-22 | 整组的边接受组内任一分栏作写法，返回值统一用最后一个分栏 | 宿主自己构造目标时不必知道代表是谁 |
