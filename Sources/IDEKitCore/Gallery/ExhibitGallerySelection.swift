@@ -1,3 +1,11 @@
+/// Where an arrow key goes from the selected cards of an exhibit gallery.
+package enum ExhibitGalleryMovement: Hashable, Sendable, CaseIterable {
+    case previous
+    case next
+    case first
+    case last
+}
+
 /// Which cards of an exhibit gallery are selected, and how clicks and keys change that.
 ///
 /// Besides the selected cards it remembers the range a shift-click or a shift-arrow key extends: its
@@ -6,12 +14,7 @@
 /// Methods that depend on the order of the cards take `pageOrder`, the identifiers of all cards from
 /// top to bottom. Those that change the selection return whether the selected cards are different.
 package struct ExhibitGallerySelection<Identifier: Hashable> {
-    package enum Movement: Hashable, Sendable, CaseIterable {
-        case previous
-        case next
-        case first
-        case last
-    }
+    package typealias Movement = ExhibitGalleryMovement
 
     private struct SelectionRange {
         var start: Identifier

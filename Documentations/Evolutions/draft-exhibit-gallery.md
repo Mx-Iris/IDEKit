@@ -80,7 +80,12 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
   - 完全在视口上方的卡片高度变了，看到的内容不动；
   - `scrollToExhibit` 设的目标在高度陆续更新时继续满足，用户一滚动就作废。
 - **浮动标题**：规则与 Xcode 一致，底色不透明。
-- **选中与键盘**：单选、⌘ 点选、⇧ 范围选，键盘规则与 Xcode 一致。内容得到焦点时，选中它所在的卡片。
+- **选中与键盘**：单选、⌘ 点选、⇧ 范围选，键盘规则与 Xcode 一致。
+  - 内容四周的边缘算标题区；点卡片之间的空白清除选中，按着 ⌘ 或 ⇧ 时不变；点内容、折叠按钮与标题栏控件不改变选中。
+  - 内容得到焦点时，它所在的卡片成为唯一选中的一张；在同一段内容里换焦点不重选。
+  - Page Up、Page Down、Home、End 滚动页面，不改变选中。
+  - `exhibits` 里去掉了选中的卡片，算代码改动，不触发 `onSelectionChange`。
+  - 宿主用 `preferredFirstResponder` 把键盘焦点交给页面，不必等用户先点一下。
 - **打开**：双击标题栏或按 Return 触发 `onActivateExhibit`，由宿主决定（Machina 是跳到那处引用）。Xcode 只有双击，Return 是这里加的，免得键盘用户打不开。
 - **无障碍**：画廊是列表，每张卡片是带标题的组，折叠按钮读出「展开 / 折叠」和卡片标题。
 
@@ -108,7 +113,8 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
 | `Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift` · `ExhibitGalleryDocumentView` | 新增 | 翻转的文档视图；`layout()` 转给控制器；键盘与鼠标入口；无障碍列表 | 承载布局与事件 | 3 |
 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` · `ExhibitGalleryViewController` | 新增 | 公开的控制器：差量、内容生命周期、多趟布局、滚动目标、焦点跟踪 | 主体 | 3–6 |
 | `Tests/IDEKitCoreTests/ExhibitGalleryLayoutTests.swift`、`ExhibitGalleryStateTests.swift` | 新增 | 布局、滚动、展开、选中的规则 | 核心规则 | 1 |
-| `Tests/IDEKitTests/ExhibitGalleryTests.swift` | 新增 | 差量、内容生命周期、高度上报、浮动标题、键盘 | 视图行为 | 2–6 |
+| `Tests/IDEKitTests/ExhibitGalleryTests.swift` | 新增 | 差量、内容生命周期、高度上报、浮动标题、滚动目标 | 视图行为 | 2–5 |
+| `Tests/IDEKitTests/ExhibitGalleryInteractionTests.swift` | 新增 | 点击、键盘、焦点、无障碍 | 交互行为 | 6 |
 | `Examples/IDEKitExample/IDEKitExample/Demos/ExhibitGalleryDemoViewController.swift` | 新增 | 一页文本卡片，含一张五千行的 | 演示与验收 | 4、6 |
 | 同上 · `SnippetViewController.swift` | 新增 | 只读代码的内容控制器：自己量高度，按可见区摆正文本 | 长文本内容的范例，指南引用它 | 4 |
 | `Documentations/Guides/ExhibitGallery.md` | 新增 | 使用指南，含「内容怎么报高度」「内容怎么只排可见部分」 | 宿主怎么接 | 6 |
@@ -279,6 +285,9 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     // Selection, in page order
     public var selectedExhibitIdentifiers: [ExhibitIdentifier]
 
+    /// The page. Give it the keyboard focus for the arrow keys to work before the user has clicked a card.
+    public override var preferredFirstResponder: NSResponder? { get }
+
     // Scrolling
     public func scrollToExhibit(_ identifier: ExhibitIdentifier, placement: ExhibitScrollPlacement = .minimal, animated: Bool = false)
     /// `contentRect` is in the coordinates of the card's content view.
@@ -380,6 +389,8 @@ package struct ExhibitGalleryLayout: Sendable {
 - `ExhibitGallerySelection`：保存选中集合与范围选的两端；消失的卡片自动移出选中。多选时 ↓ 从最后一张往下，↑ 从第一张往上。⇧ 选出的恰好是起点到这张之间，之前用 ⌘ 另外点选的会被取消。
 - 圆角只设在 `platterView` 与 `contentContainerView` 上，不设在 `ExhibitCardView` 上：macOS 27.2 上设 `cornerRadius` 会同时打开 `clipsToBounds`（UIFoundation 的 `LayerBackground.md` 有记录），卡片自己设圆角会把外圈的选中环切掉。
 - 选中环的颜色取决于画廊文档视图是不是 first responder、窗口是不是 key。
+- 选中用 `mouseDown(with:)`，不用手势识别器：识别器松手才认定点击，浮动标题又不是文档视图的子视图，挂在文档视图上的识别器看不到它。macOS 27 上系统控件会把 `mouseDown` 继续往上传，所以按位置排除控件与内容。
+- 标题栏隐藏、内容拆掉之前，若焦点在里面就先交给文档视图：AppKit 会把焦点留给窗口，方向键随之失灵。卡片与浮动标题各有一份控件，焦点不能在两份之间转移，否则正在输入的文字会丢。
 
 ## 影响
 
@@ -426,11 +437,11 @@ release note 写一句：新增代码片段画廊 `ExhibitGalleryViewController`
    - 行为：浮动时卡片自己的标题隐藏；浮动标题的折叠按钮能用，折叠后卡片顶对到视口顶；点折叠按钮时标题栏留在原地；上方卡片变高时看到的内容不动；`scrollToExhibit` 的目标在高度更新后仍满足；用户滚动后目标作废
    - 验收：示例 App 以 `-IDEKitExampleState floatingHeader` 启动并截图，浅色、深色各一次 → 与「界面原型图」一致，浮动标题不透出下面的内容
    - 证据：示例 App 构建退出码 0；浅色、深色截图里浮动标题不透明、与卡片左右对齐、没有重影；全套两种 trait 配置各 311 个通过，零警告。真实滚动手势要用户看，归检查点 C1
-6. **选中、键盘、打开与文档** —— 控制器、文档视图、指南、回归契约、索引
+6. **[完成] 选中、键盘、打开与文档** —— 控制器、文档视图、指南、回归契约、索引
    - 依赖：步骤 5
    - 行为：调研里键盘表的每一行各有一个用例；⌘ 点折叠按钮作用于全部卡片；内容得到焦点时选中所在卡片且环变淡；双击标题栏与 Return 都触发 `onActivateExhibit`；点标题栏里的控件不改变选中；VoiceOver 能读到卡片标题与折叠状态
    - 验收：`queued-build swift test` 在两种 trait 配置下各跑一次 → 退出码 0、零警告、有汇总行
-   - 证据：（实现时填）
+   - 证据：`queued-build swift test` 两种 trait 配置都是退出码 0、三条汇总行齐全（2、251、87 个通过）、零警告。浅色、深色截图里折叠卡片的选中环两端是完整圆角。触控轻点、前台窗口的深色环与 VoiceOver 朗读要用户看，归检查点 C1
 
 C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
    - 验收：要你看：示例 App 的画廊页里滚动、折叠、全部折叠、键盘移动各试一次，标题栏不跳、长卡片滚动不卡
@@ -445,6 +456,7 @@ C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
 - **浮动标题下的模糊效果**：Xcode 用私有的 scroll pocket。先用不透明底色，观感不够再在 `AppleInternal` trait 下加。
 - **长卡片的横向滚动条浮到视口底部**：Xcode 有。引用片段通常只有几行，等 SourceEditor 接进来、确实有长卡片时再做。
 - **重排与增删动画**：等有内容会流式增加的使用场景。
+- **无障碍动作名的本地化**：Expand、Collapse、Open 目前固定英文，与浮层的 VoiceOver 文案一样，有需要时一起做。
 - **画布缩放控件的无障碍标签**：`CanvasControlsView` 把标签设在按钮上而不是 cell 上，VoiceOver 可能读不到。实现画廊标题栏时发现，未验证，不在本提案内修。
 - **拖动改变高度时钉住底边**：SourceEditor 拖动折叠边界的上缘时需要，随它的接入一起做。
 
@@ -468,3 +480,6 @@ C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
 | 2026-12-22 | 长文本走可见区回调，不靠 `NSTextView` 自己估计 | 实测估计的高度与位置会差几百行，末尾到不了 |
 | 2026-12-22 | 文档视图不用响应式滚动 | 用了它，浮动标题会比卡片晚一帧以上 |
 | 2026-12-22 | 一次布局排到没有新高度为止，上限 20 趟 | 只排两趟时，首屏要好几帧才填满，用户会看到卡片跳位 |
+| 2026-12-22 | 选中用 `mouseDown(with:)`，不用手势识别器 | 识别器松手才认定，也看不到浮动标题；触控由 AppKit 转成鼠标事件 |
+| 2026-12-22 | 标题浮动时，标题栏控件里的焦点交给页面 | 两份控件是不同的视图，转交会丢正在输入的文字 |
+| 2026-12-22 | 补 `preferredFirstResponder` | 文档视图不公开，宿主原本没有办法让用户一打开就用键盘 |

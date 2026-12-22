@@ -1,4 +1,5 @@
 import AppKit
+import IDEKitCore
 import UIFoundation
 
 /// The page an exhibit gallery scrolls. It holds the cards and asks the gallery to lay them out,
@@ -89,6 +90,235 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
         needsLayout = true
     }
 
+    // MARK: - Clicks
+
+    /// Called for a click that no control and no content took. Returns whether it was one for the page.
+    var clickHandler: ((NSEvent) -> Bool)?
+
+    /// Clicks on a header come up the responder chain, also from the one that floats over the page.
+    ///
+    /// No gesture recognizer: that would select only when the button is released, and could not see the
+    /// clicks on the floating header, which is not a subview. For direct touches AppKit turns a tap
+    /// into this event, because the method is overridden.
+    ///
+    /// On macOS 27 a control that tracks the mouse with a gesture recognizer passes the event on as well,
+    /// so arriving here does not mean that nothing else took the click.
+    override func mouseDown(with event: NSEvent) {
+        if clickHandler?(event) != true {
+            super.mouseDown(with: event)
+        }
+    }
+
+    // MARK: - Keys
+
+    enum Command: Equatable {
+        case move(ExhibitGalleryMovement, isExtending: Bool)
+        case setSelectedExpanded(Bool)
+        case setAllExpanded(Bool)
+        case open
+        case selectAll
+    }
+
+    /// Returns whether there was something to carry out the command on.
+    var commandHandler: ((Command) -> Bool)?
+
+    /// Whether there are cards to select.
+    var hasCards = false
+
+    /// Whether the key being handled did something, here or further up the responder chain.
+    private var hasHandledKey = false
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        // What the content of a card has no use for is not meant for the page.
+        guard window?.firstResponder === self else {
+            super.keyDown(with: event)
+            return
+        }
+        hasHandledKey = false
+        interpretKeyEvents([event])
+        if !hasHandledKey {
+            super.keyDown(with: event)
+        }
+    }
+
+    /// Commands that are not for the page go up the responder chain. `super` would beep where nothing takes
+    /// them, before the key itself has been passed on.
+    override func doCommand(by selector: Selector) {
+        if responds(to: selector) {
+            perform(selector, with: nil)
+        } else if nextResponder?.tryToPerform(selector, with: nil) == true {
+            hasHandledKey = true
+        }
+    }
+
+    /// The page takes no text. `super` would beep.
+    override func insertText(_ insertString: Any) {}
+
+    private func carryOut(_ command: Command) {
+        if commandHandler?(command) == true {
+            hasHandledKey = true
+        }
+    }
+
+    override func moveUp(_ sender: Any?) {
+        carryOut(.move(.previous, isExtending: false))
+    }
+
+    override func moveDown(_ sender: Any?) {
+        carryOut(.move(.next, isExtending: false))
+    }
+
+    override func moveUpAndModifySelection(_ sender: Any?) {
+        carryOut(.move(.previous, isExtending: true))
+    }
+
+    override func moveDownAndModifySelection(_ sender: Any?) {
+        carryOut(.move(.next, isExtending: true))
+    }
+
+    /// Option-Up; AppKit sends `moveBackward(_:)` before it, which nothing here answers.
+    override func moveToBeginningOfParagraph(_ sender: Any?) {
+        carryOut(.move(.first, isExtending: false))
+    }
+
+    /// Option-Down, after `moveForward(_:)`.
+    override func moveToEndOfParagraph(_ sender: Any?) {
+        carryOut(.move(.last, isExtending: false))
+    }
+
+    /// Option-Shift-Up.
+    override func moveParagraphBackwardAndModifySelection(_ sender: Any?) {
+        carryOut(.move(.first, isExtending: true))
+    }
+
+    /// Option-Shift-Down.
+    override func moveParagraphForwardAndModifySelection(_ sender: Any?) {
+        carryOut(.move(.last, isExtending: true))
+    }
+
+    override func moveLeft(_ sender: Any?) {
+        carryOut(.setSelectedExpanded(false))
+    }
+
+    override func moveRight(_ sender: Any?) {
+        carryOut(.setSelectedExpanded(true))
+    }
+
+    /// Command-Left.
+    override func moveToLeftEndOfLine(_ sender: Any?) {
+        carryOut(.setAllExpanded(false))
+    }
+
+    /// Command-Right.
+    override func moveToRightEndOfLine(_ sender: Any?) {
+        carryOut(.setAllExpanded(true))
+    }
+
+    /// Return and Enter.
+    override func insertNewline(_ sender: Any?) {
+        carryOut(.open)
+    }
+
+    override func selectAll(_ sender: Any?) {
+        carryOut(.selectAll)
+    }
+
+    // The keys that scroll. A scroll view does not take them for a page of its own accord: Page Up and
+    // Page Down send it a command that it does not know.
+
+    override func scrollPageUp(_ sender: Any?) {
+        enclosingScrollView?.pageUp(sender)
+        hasHandledKey = true
+    }
+
+    override func scrollPageDown(_ sender: Any?) {
+        enclosingScrollView?.pageDown(sender)
+        hasHandledKey = true
+    }
+
+    /// Home.
+    override func scrollToBeginningOfDocument(_ sender: Any?) {
+        scrollToVisible(NSRect(x: 0, y: 0, width: 1, height: 1))
+        hasHandledKey = true
+    }
+
+    /// End.
+    override func scrollToEndOfDocument(_ sender: Any?) {
+        scrollToVisible(NSRect(x: 0, y: bounds.maxY - 1, width: 1, height: 1))
+        hasHandledKey = true
+    }
+
+    // MARK: - Focus
+
+    /// Called when the first responder of the window changes, or whether the window is key, and when the
+    /// page moves to another window.
+    var focusChangeHandler: (() -> Void)?
+
+    private var firstResponderObservation: NSKeyValueObservation?
+
+    /// Whether keys go to the page itself, not to something in it.
+    var hasKeyboardFocus: Bool {
+        guard let window else { return false }
+        return window.isKeyWindow && window.firstResponder === self
+    }
+
+    /// The view with the keyboard focus or, when something other than a view has it, the nearest one up the
+    /// responder chain.
+    var focusedView: NSView? {
+        var responder = window?.firstResponder
+        while let currentResponder = responder, !(currentResponder is NSView) {
+            responder = currentResponder.nextResponder
+        }
+        return responder as? NSView
+    }
+
+    /// Whether `view` or something in it has the keyboard focus.
+    func isFocus(in view: NSView) -> Bool {
+        focusedView?.isDescendant(of: view) == true
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        firstResponderObservation = nil
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let window {
+            firstResponderObservation = window.observe(\.firstResponder) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    self?.focusChangeHandler?()
+                }
+            }
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+                NotificationCenter.default.addObserver(
+                    self,
+                    selector: #selector(windowKeyStateDidChange(_:)),
+                    name: name,
+                    object: window
+                )
+            }
+        }
+        focusChangeHandler?()
+    }
+
+    @objc private func windowKeyStateDidChange(_ notification: Notification) {
+        focusChangeHandler?()
+    }
+
+    /// Takes the keyboard focus over from `view` or what is in it, before that is hidden or removed: AppKit
+    /// would leave the focus to the window, and the keys of the page would stop working.
+    func takeFocus(from view: NSView) {
+        if isFocus(in: view) {
+            window?.makeFirstResponder(self)
+        }
+    }
+
     // MARK: - Frames
 
     /// Called for every frame of the display with its time, between `startReceivingFrames()` and
@@ -119,7 +349,22 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
     // MARK: - Accessibility
 
     /// The cards in page order; the subviews are in the order they were made.
+    private var sortedCardViews: [ExhibitCardView] {
+        subviews.compactMap { $0 as? ExhibitCardView }.sorted { $0.frame.minY < $1.frame.minY }
+    }
+
     override func accessibilityChildren() -> [Any]? {
-        NSAccessibility.unignoredChildren(from: subviews.sorted { $0.frame.minY < $1.frame.minY })
+        NSAccessibility.unignoredChildren(from: sortedCardViews)
+    }
+
+    /// Of the selected cards those that have a view, as with the children.
+    override func accessibilitySelectedChildren() -> [Any]? {
+        sortedCardViews.filter { $0.selection != .none }
+    }
+}
+
+extension ExhibitGalleryDocumentView: NSUserInterfaceValidations {
+    func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(selectAll(_:)) ? hasCards : true
     }
 }

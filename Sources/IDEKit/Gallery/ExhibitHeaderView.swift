@@ -11,7 +11,7 @@ import UIFoundation
 /// needs its `nextResponder` set for them to get there.
 ///
 /// Placed by hand in `layout()`: cards come and go while the page scrolls.
-final class ExhibitHeaderView: LayerBackedView {
+class ExhibitHeaderView: LayerBackedView {
     /// What the header shows. The controls count as the same only while they are the same views.
     struct Configuration: Equatable {
         var title = ""
@@ -55,6 +55,12 @@ final class ExhibitHeaderView: LayerBackedView {
     /// Called for a click on the disclosure button. The button goes on showing
     /// `configuration.isExpanded` until the next `update(_:)`.
     var onDisclosureClick: ((_ isCommandPressed: Bool) -> Void)?
+
+    /// The modifier keys of the click being handled. Tests replace it.
+    var currentModifierFlags: () -> NSEvent.ModifierFlags = {
+        // There is no app object in a process that has not made one.
+        NSApp?.currentEvent?.modifierFlags ?? []
+    }
 
     /// Set on the header that floats over the page, `nil` on the one inside a card.
     ///
@@ -183,9 +189,7 @@ final class ExhibitHeaderView: LayerBackedView {
     @objc private func disclosureButtonWasClicked(_ sender: NSButton) {
         // The click has switched the button over already.
         updateDisclosureButtonState()
-        // There is no app object in a process that has not made one.
-        let modifierFlags = NSApp?.currentEvent?.modifierFlags ?? []
-        onDisclosureClick?(modifierFlags.contains(.command))
+        onDisclosureClick?(currentModifierFlags().contains(.command))
     }
 
     // MARK: - Layout
@@ -255,6 +259,15 @@ final class ExhibitHeaderView: LayerBackedView {
         let scale = window?.backingScaleFactor ?? 2
         let y = ((bounds.midY - size.height / 2) * scale).rounded() / scale
         view.frame = view.frame(forAlignmentRect: NSRect(origin: NSPoint(x: x, y: y), size: size))
+    }
+}
+
+/// The header that floats over the page.
+final class FloatingExhibitHeaderView: ExhibitHeaderView {
+    /// Goes up the responder chain, as it would anyway. But AppKit turns a tap into a click only for views
+    /// that override this, or that are in one that does; the header of a card is in the document view.
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
     }
 }
 

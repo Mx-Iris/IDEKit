@@ -71,3 +71,30 @@
 - **测试不得投递鼠标键盘事件或调 `performClick`**：macOS 27.2 上 `swift test` 进程处理窗口事件后会被系统以退出码 0 结束，后面的测试悄悄不跑。把构造的事件直接交给浮层窗口的方法，并检查输出以 `Test run with … tests` 汇总行结尾。
 
 回归测试：`Tests/IDEKitTests/NavigationOverlayTests.swift`。
+
+## 8. 画廊布局（`Gallery/`）
+
+下面几条看着能简化，其实不能。括号里是守着它的测试，都在 `Tests/IDEKitTests/` 的 `ExhibitGalleryTests.swift` 与 `ExhibitGalleryInteractionTests.swift`。
+
+**滚动与布局**
+
+- **不要恢复响应式滚动**（`ExhibitGalleryDocumentView.isCompatibleWithResponsiveScrolling` 保持 `false`）：响应式滚动由另一个线程先移动内容，主线程之后才布局，浮动标题会比卡片晚一帧以上；布局途中修正滚动位置也只有在主线程滚动时才安全。（`scrollingOnMainThread`）
+- **一次布局要排到没有新高度为止，上限 20 趟**（`maximumPassCount`）：文本拿到宽度才知道高度，比估计矮的卡片又会让出位置给更多卡片。只排一两趟，首屏要好几帧才填满，用户看到卡片跳位。上限用来收住许多卡片轮流变化的情况。（`fillingTheViewportAtOnce`、`widthDependentHeight`）
+- **循环保护必须跨越连续几次布局**（`heightsTaken` 只在外部变化时清空，`isContinuingLayout` 标出接续的布局）：只在单次布局里去重，来回报两个高度的内容会让布局一轮接一轮，停不下来。每轮最多接受 8 个高度，挡的是每次都多要一点的内容。（`alternatingHeight`、`growingHeight`、`endlessHeightsFromVisibleRect`）
+- **布局途中要再排一次，得等下一轮 run loop**（`setNeedsPageLayout()`）：视图在自己的 `layout()` 里设 `needsLayout = true` 会被 AppKit 忽略，看上去设了，其实不会再排。（`alternatingHeight`、`changingExhibitsFromVisibleRect`）
+- **不能只靠 `preferredContentSizeDidChange(for:)` 收高度**：它晚一轮 run loop 才来，还会替子控制器的子控制器再来一次。布局期间直接读 `preferredContentSize`；等通知来了再收，就会被当成外部变化，循环保护随之失效。（`widthDependentHeight`、`heightFromVisibleRect`）
+- **刚滚进来的卡片不当锚点**（`anchorIndex(in:)`）：它的高度还是估计的，拿它当锚点，它一变高，用户已经在看的内容就会被推走。改用之前已在屏上的第一张。（`scrollingUpIntoUnknownHeights`）
+- **卡片没动时不要设滚动位置**（`scrollPosition(from:in:)` 返回 `nil`）：否则用户把页面拉过头时，回弹会被打断、直接跳回。这一条没有测试，要用触控板试。
+
+**卡片**
+
+- **`ExhibitCardView` 自己不设圆角**，圆角只在 `platterView` 与 `contentContainerView` 上：macOS 27.2 上设 `cornerRadius` 会同时打开 `clipsToBounds`，画在卡片外 2 pt 的选中环会被切掉。（`selectionRing`）
+
+**点击、键盘与焦点**
+
+- **`mouseDown(with:)` 收到事件不代表没有别的视图处理过它**：macOS 27 上系统控件改用手势识别器跟踪鼠标，同时把事件继续往上传。所以 `pageWasClicked(with:)` 必须按位置排除折叠按钮、控件和内容，否则点一下按钮还会顺带选中卡片。（`clicksOnControls`、`clicksInsideCard`）
+- **选中用 `mouseDown(with:)`，不换成手势识别器**：识别器要到松手才认定点击；浮动标题不是文档视图的子视图，挂在文档视图上的识别器也看不到它。触控由 AppKit 把轻点转成鼠标事件，前提是命中的视图或它的上级视图覆写了 `mouseDown(with:)`，所以 `FloatingExhibitHeaderView` 里那个只调 `super` 的覆写不能删。触控这一半没有测试，要用触控屏试。
+- **标题栏隐藏、内容拆掉之前先调 `takeFocus(from:)`**：AppKit 在有焦点的视图被隐藏或移除后把焦点留给窗口，画廊的方向键随即失灵。（`focusInHeaderThatStartsToFloat`、`focusInFloatingHeader`、`focusInRemovedContent`）
+- **窗口暂时持有焦点时不当作「离开了内容」**（`focusDidChange()` 里对 `focusedView` 的检查）：离开输入框的途中，焦点会先落到窗口上一瞬间。不挡住它，在同一段内容里换个输入框就会丢掉多选。（`focusInContent`）
+- **没用上的按键要交给 `super.keyDown(with:)`，`doCommand(by:)` 与 `insertText(_:)` 不调 `super`**：后两个的默认实现找不到接手的人就直接响提示音，上级视图没有机会处理。反过来，方向键没有引起变化也算处理过，否则在页面尽头按 ↓ 会响。（`otherKeys`）
+- **Page Up 与 Page Down 要自己转给滚动视图**：这两个键送来的是 `scrollPageUp(_:)` 与 `scrollPageDown(_:)`，`NSScrollView` 只认 `pageUp(_:)` 与 `pageDown(_:)`。（`scrollingKeys`）

@@ -45,7 +45,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     // MARK: - Exhibits
 
     /// The cards from top to bottom, with unique identifiers. Cards whose identifier stays keep
-    /// their content and expansion; their headers follow the new values.
+    /// their content, expansion and selection; their headers follow the new values.
     ///
     /// Unless the page is at its very top, what is on screen stays where it is.
     public var exhibits: [Exhibit<ExhibitIdentifier>] = [] {
@@ -58,6 +58,8 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             indexByIdentifier = Dictionary(
                 uniqueKeysWithValues: exhibits.enumerated().map { ($0.element.id, $0.offset) }
             )
+            documentView.hasCards = !exhibits.isEmpty
+            let hasSelectionChanged = selection.keepOnly(pageOrder)
             for card in cardByIdentifier.values where indexByIdentifier[card.identifier] == nil {
                 removeCard(card)
             }
@@ -69,8 +71,13 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             }
             updateCards()
             invalidatePageLayout()
+            if hasSelectionChanged {
+                showSelection()
+            }
         }
     }
+
+    private var pageOrder: [ExhibitIdentifier] { exhibits.map(\.id) }
 
     private var indexByIdentifier: [ExhibitIdentifier: Int] = [:]
 
@@ -139,13 +146,200 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         invalidatePageLayout()
     }
 
-    private func disclosureButtonWasClicked(for identifier: ExhibitIdentifier) {
-        // From here on it is the header under the pointer that has to stay in place.
+    private func disclosureButtonWasClicked(for identifier: ExhibitIdentifier, isCommandPressed: Bool) {
+        // It is the header under the pointer that has to stay in place.
+        expandForUser(
+            !isExpanded(identifier),
+            identifiers: isCommandPressed ? nil : [identifier],
+            keepingInPlace: identifier
+        )
+    }
+
+    /// Does what the user asked for with a click, a key or an assistive app; `identifiers` is `nil` for all
+    /// cards.
+    private func expandForUser(
+        _ isExpanded: Bool,
+        identifiers: [ExhibitIdentifier]?,
+        keepingInPlace identifierInPlace: ExhibitIdentifier?
+    ) {
+        let changedIdentifiers = if let identifiers {
+            expansion.setExpanded(isExpanded, for: identifiers, in: expansionItems)
+        } else {
+            expansion.setAllExpanded(isExpanded, in: expansionItems)
+        }
+        guard !changedIdentifiers.isEmpty else { return }
         removeScrollTarget()
-        clickedIdentifier = identifier
-        let isExpanded = !isExpanded(identifier)
-        setExpanded(isExpanded, for: identifier)
-        onExpansionChange?([identifier], isExpanded)
+        self.identifierInPlace = identifierInPlace
+        updateCards()
+        invalidatePageLayout()
+        onExpansionChange?(changedIdentifiers, isExpanded)
+    }
+
+    // MARK: - Selection
+
+    /// The selected cards in page order. Setting it scrolls nowhere, and identifiers that are not on the
+    /// page are ignored.
+    public var selectedExhibitIdentifiers: [ExhibitIdentifier] {
+        get { selection.selectedIdentifiers(in: pageOrder) }
+        set {
+            if selection.set(newValue, in: pageOrder) {
+                showSelection()
+            }
+        }
+    }
+
+    /// Called after the user selected or deselected cards, also by putting the keyboard focus into the
+    /// content of one; not for changes made by code, nor for selected cards that `exhibits` no longer has.
+    public var onSelectionChange: (([ExhibitIdentifier]) -> Void)?
+
+    /// Called for a double-click on a card's header, and for Return with one card selected.
+    public var onActivateExhibit: ((ExhibitIdentifier) -> Void)?
+
+    private var selection = ExhibitGallerySelection<ExhibitIdentifier>()
+
+    private func showSelection() {
+        updateSelectionRings()
+        NSAccessibility.post(element: documentView, notification: .selectedChildrenChanged)
+    }
+
+    private func updateSelectionRings() {
+        for card in cardByIdentifier.values {
+            updateSelectionRing(of: card)
+        }
+    }
+
+    private func updateSelectionRing(of card: Card) {
+        card.view.selection = if !selection.identifiers.contains(card.identifier) {
+            .none
+        } else if documentView.hasKeyboardFocus {
+            .emphasized
+        } else {
+            .unemphasized
+        }
+    }
+
+    /// Changes the selection for the user.
+    private func select(_ change: (inout ExhibitGallerySelection<ExhibitIdentifier>) -> Bool) {
+        guard change(&selection) else { return }
+        showSelection()
+        onSelectionChange?(selectedExhibitIdentifiers)
+    }
+
+    // MARK: Clicks
+
+    /// Returns `false` for a click that is not for the page: one on a control, or in the content of a card.
+    private func pageWasClicked(with event: NSEvent) -> Bool {
+        let clickedIdentifier: ExhibitIdentifier?
+        let pointInFloatingHeader = floatingHeaderView.convert(event.locationInWindow, from: nil)
+        let point = documentView.convert(event.locationInWindow, from: nil)
+        if !floatingHeaderView.isHidden, floatingHeaderView.bounds.contains(pointInFloatingHeader) {
+            guard floatingHeaderView.isTitleArea(at: pointInFloatingHeader) else { return false }
+            clickedIdentifier = floatingHeaderIdentifier
+        } else if let card = cardByIdentifier.values.first(where: { $0.view.frame.contains(point) }) {
+            guard card.view.isTitleArea(at: card.view.convert(point, from: documentView)) else { return false }
+            clickedIdentifier = card.identifier
+        } else {
+            clickedIdentifier = nil
+        }
+
+        documentView.window?.makeFirstResponder(documentView)
+        let isExtending = event.modifierFlags.contains(.shift)
+        let isToggling = event.modifierFlags.contains(.command)
+        guard let clickedIdentifier else {
+            // A click that was to add to the selection and missed does not lose it.
+            if !isExtending, !isToggling {
+                select { $0.clear() }
+            }
+            return true
+        }
+        // A text field that lost the focus just now told the host, which may have taken the card away.
+        guard indexByIdentifier[clickedIdentifier] != nil else { return true }
+
+        if isExtending {
+            select { $0.extend(to: clickedIdentifier, in: pageOrder) }
+        } else if isToggling {
+            select { $0.toggle(clickedIdentifier) }
+        } else {
+            select { $0.select(clickedIdentifier) }
+            if event.clickCount == 2 {
+                onActivateExhibit?(clickedIdentifier)
+            }
+        }
+        return true
+    }
+
+    // MARK: Keys
+
+    /// Returns whether there is something to carry out the command on. An arrow key that changes nothing,
+    /// at the end of the page for one, counts as carried out: passed on, it would beep.
+    private func carryOut(_ command: ExhibitGalleryDocumentView.Command) -> Bool {
+        guard !exhibits.isEmpty else { return false }
+        switch command {
+        case .move(let movement, let isExtending):
+            select { $0.move(movement, isExtending: isExtending, in: pageOrder) }
+            if let rangeEnd = selection.rangeEnd {
+                scrollToExhibit(rangeEnd)
+            }
+        case .setSelectedExpanded(let isExpanded):
+            expandForUser(isExpanded, identifiers: selectedExhibitIdentifiers, keepingInPlace: visibleRangeEnd)
+        case .setAllExpanded(let isExpanded):
+            expandForUser(isExpanded, identifiers: nil, keepingInPlace: visibleRangeEnd)
+        case .open:
+            let selectedIdentifiers = selectedExhibitIdentifiers
+            guard let onActivateExhibit, selectedIdentifiers.count == 1 else { return false }
+            onActivateExhibit(selectedIdentifiers[0])
+        case .selectAll:
+            select { $0.selectAll(in: pageOrder) }
+        }
+        return true
+    }
+
+    /// The card the arrow keys are at, if it is on screen.
+    private var visibleRangeEnd: ExhibitIdentifier? {
+        guard let placedPage, let rangeEnd = selection.rangeEnd else { return nil }
+        let visibleIndices = placedPage.layout.indices(intersecting: viewport)
+        return placedPage.exhibits[visibleIndices].contains { $0.id == rangeEnd } ? rangeEnd : nil
+    }
+
+    // MARK: Focus
+
+    /// The card whose content has the keyboard focus.
+    private var focusedContentIdentifier: ExhibitIdentifier?
+
+    private func focusDidChange() {
+        let identifier = cardByIdentifier.values.first { card in
+            card.view.contentContainerView.map(documentView.isFocus(in:)) == true
+        }?.identifier
+        // Moving about in the same content changes nothing. On the way out of a text field, the window has the
+        // focus for a moment.
+        if identifier != focusedContentIdentifier, documentView.focusedView != nil {
+            focusedContentIdentifier = identifier
+            if let identifier {
+                select { $0.select(identifier) }
+            }
+        }
+        updateSelectionRings()
+    }
+
+    // MARK: Accessibility
+
+    private func makeAccessibilityActions(for identifier: ExhibitIdentifier) -> [NSAccessibilityCustomAction] {
+        let isExpanded = isExpanded(identifier)
+        var actions = [
+            NSAccessibilityCustomAction(name: isExpanded ? "Collapse" : "Expand") { [weak self] in
+                self?.expandForUser(!isExpanded, identifiers: [identifier], keepingInPlace: identifier)
+                return self != nil
+            },
+        ]
+        if onActivateExhibit != nil {
+            actions.append(
+                NSAccessibilityCustomAction(name: "Open") { [weak self] in
+                    self?.onActivateExhibit?(identifier)
+                    return self != nil
+                }
+            )
+        }
+        return actions
     }
 
     // MARK: - Appearance
@@ -189,6 +383,15 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         documentView.clipViewChangeHandler = { [weak self] in
             self?.clipViewDidChange()
         }
+        documentView.clickHandler = { [weak self] event in
+            self?.pageWasClicked(with: event) ?? false
+        }
+        documentView.commandHandler = { [weak self] command in
+            self?.carryOut(command) ?? false
+        }
+        documentView.focusChangeHandler = { [weak self] in
+            self?.focusDidChange()
+        }
         documentView.frameHandler = { [weak self] time in
             self?.advanceScrollAnimation(to: time)
         }
@@ -197,9 +400,9 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         floatingHeaderView.isHidden = true
         // It lies beside the page, not in it. Clicks on its title are for the page, as those on a card are.
         floatingHeaderView.nextResponder = documentView
-        floatingHeaderView.onDisclosureClick = { [weak self] _ in
+        floatingHeaderView.onDisclosureClick = { [weak self] isCommandPressed in
             guard let self, let floatingHeaderIdentifier else { return }
-            disclosureButtonWasClicked(for: floatingHeaderIdentifier)
+            disclosureButtonWasClicked(for: floatingHeaderIdentifier, isCommandPressed: isCommandPressed)
         }
         updateFloatingBackground()
     }
@@ -221,16 +424,26 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         finishScrollAnimation()
     }
 
+    /// The page. Give it the keyboard focus for the arrow keys to work before the user has clicked a card.
+    public override var preferredFirstResponder: NSResponder? { documentView }
+
     // MARK: - Cards
 
     private func makeCard(for exhibit: Exhibit<ExhibitIdentifier>) -> Card {
         let identifier = exhibit.id
         let card = Card(identifier: identifier, headerControls: exhibit.makeHeaderControls())
         card.view.platterView.backgroundColor = cardBackgroundColor
-        card.view.headerView.onDisclosureClick = { [weak self] _ in
-            self?.disclosureButtonWasClicked(for: identifier)
+        card.view.headerView.onDisclosureClick = { [weak self] isCommandPressed in
+            self?.disclosureButtonWasClicked(for: identifier, isCommandPressed: isCommandPressed)
+        }
+        card.view.onAccessibilitySelection = { [weak self] in
+            self?.select { $0.select(identifier) }
+        }
+        card.view.makeAccessibilityActions = { [weak self] in
+            self?.makeAccessibilityActions(for: identifier) ?? []
         }
         updateCard(card, with: exhibit)
+        updateSelectionRing(of: card)
         return card
     }
 
@@ -265,6 +478,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     }
 
     private func removeCard(_ card: Card) {
+        documentView.takeFocus(from: card.view)
         removeContent(of: card)
         card.view.removeFromSuperview()
         cardByIdentifier[card.identifier] = nil
@@ -286,6 +500,9 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     }
 
     private func removeContent(of card: Card) {
+        if let contentContainerView = card.view.contentContainerView {
+            documentView.takeFocus(from: contentContainerView)
+        }
         guard let content = card.content else { return }
         card.content = nil
         card.view.contentView = nil
@@ -555,7 +772,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     /// The scroll view keeps it in a container that begins below the content insets and does not scroll
     /// vertically, so its y is the distance from the top of the viewport, whatever covers the page above
     /// that.
-    let floatingHeaderView = ExhibitHeaderView()
+    let floatingHeaderView: ExhibitHeaderView = FloatingExhibitHeaderView()
 
     /// The card whose header floats or, while none does, the last one whose header did. Its controls are
     /// kept until another card needs the floating header.
@@ -567,11 +784,20 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         floatingHeaderView.floatingBackground = .init(pageColor: backgroundColor, cardColor: cardBackgroundColor)
     }
 
+    /// The controls in the card's header and in the floating one are not the same views, so the keyboard
+    /// focus cannot go along from one to the other. It goes to the page.
     private func updateFloatingHeader() {
         let isFloating = showFloatingHeader()
+        if !isFloating {
+            documentView.takeFocus(from: floatingHeaderView)
+        }
         floatingHeaderView.isHidden = !isFloating
         for card in cardByIdentifier.values {
-            card.view.isHeaderFloating = isFloating && card.identifier == floatingHeaderIdentifier
+            let isHeaderFloating = isFloating && card.identifier == floatingHeaderIdentifier
+            if isHeaderFloating {
+                documentView.takeFocus(from: card.view.headerView)
+            }
+            card.view.isHeaderFloating = isHeaderFloating
         }
     }
 
@@ -583,6 +809,9 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         guard let exhibit = exhibit(for: identifier) else { return false }
 
         if floatingHeaderIdentifier != identifier {
+            documentView.takeFocus(from: floatingHeaderView)
+            // A text field that loses the focus tells the host, which may take the card away.
+            guard indexByIdentifier[identifier] != nil else { return false }
             floatingHeaderIdentifier = identifier
             let controls = exhibit.makeHeaderControls()
             // The host may have taken the card away while it made the controls.
@@ -603,6 +832,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     }
 
     private func removeFloatingHeader() {
+        documentView.takeFocus(from: floatingHeaderView)
         floatingHeaderIdentifier = nil
         floatingHeaderControls = []
         floatingHeaderView.isHidden = true
@@ -734,11 +964,11 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         var layoutComputationCount: Int?
     }
 
-    /// The card whose disclosure button was clicked since the last layout.
-    private var clickedIdentifier: ExhibitIdentifier?
+    /// The card the user expanded or collapsed since the last layout, or the one they are at.
+    private var identifierInPlace: ExhibitIdentifier?
 
     private func takeScrollStart() -> ScrollStart {
-        defer { clickedIdentifier = nil }
+        defer { identifierInPlace = nil }
         let viewport = viewport
         var start = ScrollStart(
             viewportTop: viewport.lowerBound,
@@ -753,14 +983,14 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         return start
     }
 
-    /// The card that stays in place when the page changes: the one that was clicked or else the first
+    /// The card that stays in place when the page changes: `identifierInPlace` or else the first
     /// one on screen, or the next one after it that is still there.
     private func anchorIndex(in placedPage: PlacedPage) -> Int? {
         let index: Int
-        if let clickedIndex = clickedIdentifier.flatMap({ identifier in
+        if let indexInPlace = identifierInPlace.flatMap({ identifier in
             placedPage.exhibits.firstIndex { $0.id == identifier }
         }) {
-            index = clickedIndex
+            index = indexInPlace
         } else {
             let viewport = viewport
             // At its very top the page stays there, so that new cards above the others are seen.
@@ -955,9 +1185,8 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     /// focus: the user would lose their place in it.
     private func removeFarCards() {
         let visibleRect = scrollView.contentView.bounds
-        let cardViewWithFocus = cardViewWithFocus
         let cardsOffScreen = cardByIdentifier.values
-            .filter { $0.view !== cardViewWithFocus }
+            .filter { !documentView.isFocus(in: $0.view) }
             .map { card in
                 (
                     card: card,
@@ -973,18 +1202,5 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         for (card, _) in farCards {
             removeCard(card)
         }
-    }
-
-    /// The card whose content or header has the first responder.
-    private var cardViewWithFocus: ExhibitCardView? {
-        var responder = documentView.window?.firstResponder
-        while let currentResponder = responder {
-            if let cardView = currentResponder as? ExhibitCardView, cardView.superview === documentView {
-                return cardView
-            }
-            // The responder chain can be rerouted, the view hierarchy cannot.
-            responder = (currentResponder as? NSView)?.superview ?? currentResponder.nextResponder
-        }
-        return nil
     }
 }

@@ -10,6 +10,7 @@ A zero-RxSwift desktop IDE shell framework for macOS (`Swift 6`, `macOS 14+`), s
   - Toolbar items & activity displays (`TitleToolbarItem`, `TitleActivityIndicatorView`, `TitleDocumentIcon`, `NavigationHistoryToolbarItem`, `ToolbarActivityView`, `ActivityProgressRing`, `ToolbarPopoverPicker`, `ToolbarPopoverPickerToolbarView`, `PopoverMenuItemCellView`)
   - Split & navigator containers (`EditorSplitView`, `NavigatorTabViewController`, `AreaSegmentedControl`, `IDENavigationController`)
   - Navigation overlay for picking the pane an entry opens in, or the place for a new one, with the keyboard or the pointer (`NavigationOverlay`, `NavigationOverlayTarget`)
+  - Exhibit gallery, a scrolling page of collapsible cards with content of any height, such as the code around every reference to a symbol (`ExhibitGalleryViewController`, `Exhibit`, `ExhibitVisibleRectObserving`, `ExhibitScrollPlacement`)
   - Closure-driven `AppKitPlus` adapters (`EditorTabBarAdapter`, `EditorJumpBarPathControl`, `EditorJumpBarAdapter`, `NavigatorTextFilterFieldAdapter`, `NavigationPopoverAdapter`, `FindModePathControlAdapter`, `FindQueryFieldMenuAdapter`)
   - Presentation & canvas helpers (`RowTextStyle`, `CommonLoadingView`, `NSView+Skeleton`, `SkeletonPlaceholderView`, `CanvasControlsView`, `IconTitleTagRowLayout`)
 
@@ -45,7 +46,7 @@ var editorArea = EditorArea<SymbolStep>()
 editorArea.open(SymbolStep(symbolName: "NSView", detail: "Class"), in: .focusedTab)
 ```
 
-To let the user pick the pane, or a place for a new one, see [`Documentations/Guides/NavigationOverlay.md`](Documentations/Guides/NavigationOverlay.md).
+To let the user pick the pane, or a place for a new one, see [`Documentations/Guides/NavigationOverlay.md`](Documentations/Guides/NavigationOverlay.md). To show many snippets on one page, see [`Documentations/Guides/ExhibitGallery.md`](Documentations/Guides/ExhibitGallery.md).
 
 ## Example App
 
@@ -55,7 +56,7 @@ Open `Examples/IDEKitExample/IDEKitExample.xcodeproj` in Xcode 27.1 or later and
 xcodebuild -project Examples/IDEKitExample/IDEKitExample.xcodeproj -scheme IDEKitExample build
 ```
 
-`-IDEKitExampleDemo <identifier>` opens a page at launch (`navigationOverlay`), and `-IDEKitExampleState <state>` starts that page in a given state. Unknown values are ignored.
+`-IDEKitExampleDemo <identifier>` opens a page at launch (`navigationOverlay`, `exhibitGallery`), and `-IDEKitExampleState <state>` starts that page in a given state. Unknown values are ignored.
 
 ## Documentation
 

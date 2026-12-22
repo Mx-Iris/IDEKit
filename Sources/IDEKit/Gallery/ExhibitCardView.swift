@@ -103,6 +103,44 @@ final class ExhibitCardView: LayerBackedView {
         return containerView
     }
 
+    // MARK: - Clicks
+
+    /// Whether a click at `point`, in the card's coordinates, is one on the card itself: on the title area
+    /// of its header or on the rim around the content.
+    func isTitleArea(at point: NSPoint) -> Bool {
+        guard bounds.contains(point) else { return false }
+        if headerView.frame.contains(point) {
+            return headerView.isTitleArea(at: convert(point, to: headerView))
+        }
+        return contentContainerView?.frame.contains(point) != true
+    }
+
+    // MARK: - Accessibility
+
+    /// Called when an assistive app selects the card.
+    var onAccessibilitySelection: (() -> Void)?
+
+    /// Makes what an assistive app offers to do with the card.
+    var makeAccessibilityActions: (() -> [NSAccessibilityCustomAction])?
+
+    override func isAccessibilitySelected() -> Bool {
+        selection != .none
+    }
+
+    override func setAccessibilitySelected(_ isAccessibilitySelected: Bool) {
+        if isAccessibilitySelected {
+            onAccessibilitySelection?()
+        }
+    }
+
+    override func isAccessibilityExpanded() -> Bool {
+        headerView.configuration.isExpanded
+    }
+
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        makeAccessibilityActions?()
+    }
+
     // MARK: - View
 
     override var isFlipped: Bool { true }

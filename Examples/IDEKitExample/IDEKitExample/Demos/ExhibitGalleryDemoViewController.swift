@@ -12,12 +12,18 @@ final class ExhibitGalleryDemoViewController: NSViewController {
 
         /// The page in its usual order, scrolled to the middle of the same card: its header floats.
         case floatingHeader
+
+        /// An expanded card and a collapsed one selected.
+        case selection
     }
 
     /// Used up when the page first appears.
     private var pendingInitialState: InitialState?
 
     private let gallery = ExhibitGalleryViewController<String>()
+
+    /// Says what the last thing was that the gallery told of.
+    private let statusLabel = NSTextField(labelWithString: "")
 
     init(initialState: InitialState?) {
         pendingInitialState = initialState
@@ -30,11 +36,32 @@ final class ExhibitGalleryDemoViewController: NSViewController {
     }
 
     override func loadView() {
+        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.lineBreakMode = .byTruncatingTail
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let buttonRow = NSStackView(views: [
+            NSButton(title: "Collapse All", target: self, action: #selector(collapseAll(_:))),
+            NSButton(title: "Expand All", target: self, action: #selector(expandAll(_:))),
+            statusLabel,
+        ])
+        // Leaves the rest of the height to the gallery.
+        buttonRow.setHuggingPriority(.required, for: .vertical)
+
         view = NSView()
         addChild(gallery)
-        gallery.view.frame = view.bounds
-        gallery.view.autoresizingMask = [.width, .height]
-        view.addSubview(gallery.view)
+        for subview in [buttonRow, gallery.view] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
+        }
+        NSLayoutConstraint.activate([
+            buttonRow.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
+            buttonRow.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            buttonRow.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -12),
+            gallery.view.topAnchor.constraint(equalTo: buttonRow.bottomAnchor, constant: 8),
+            gallery.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            gallery.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            gallery.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
     }
 
     override func viewDidLoad() {
@@ -44,6 +71,20 @@ final class ExhibitGalleryDemoViewController: NSViewController {
         let longSnippetIndex = pendingInitialState == .longContent ? 0 : 3
         snippets.insert(.long, at: longSnippetIndex)
         gallery.exhibits = snippets.map(makeExhibit(for:))
+        gallery.onSelectionChange = { [weak self] titles in
+            self?.statusLabel.stringValue = titles.isEmpty ? "" : "Selected \(titles.joined(separator: ", "))"
+        }
+        gallery.onActivateExhibit = { [weak self] title in
+            self?.statusLabel.stringValue = "Opened \(title)"
+        }
+    }
+
+    @objc private func collapseAll(_ sender: Any?) {
+        gallery.setAllExpanded(false)
+    }
+
+    @objc private func expandAll(_ sender: Any?) {
+        gallery.setAllExpanded(true)
     }
 
     override func viewDidAppear() {
@@ -56,6 +97,8 @@ final class ExhibitGalleryDemoViewController: NSViewController {
             reportLaidOutLines()
         case .floatingHeader:
             showMiddleOfLongSnippet()
+        case .selection:
+            gallery.selectedExhibitIdentifiers = ["Point", "Shape"]
         }
     }
 
