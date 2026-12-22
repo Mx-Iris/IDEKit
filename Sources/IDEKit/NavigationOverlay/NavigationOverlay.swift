@@ -33,10 +33,13 @@ public final class NavigationOverlay<TargetIdentifier: Hashable> {
     /// Turning to something else is giving up, too: another app, a menu or another window, `window`
     /// itself included. So is anything that takes `window` off the screen, a new overlay over it, and
     /// cancelling the task. `window` is key again afterwards, unless another one has become key.
+    /// Returns `nil` at once if `window` is not on screen to begin with.
     public func selectTarget(in window: NSWindow) async -> TargetIdentifier? {
         guard !Task.isCancelled else { return nil }
         cancel()
-        guard !targets.isEmpty else { return nil }
+        guard !targets.isEmpty,
+              window.isVisible || !NavigationOverlayRequirements.needsWindowOnScreen
+        else { return nil }
 
         let session = NavigationOverlaySession(
             targets: targets.enumerated().map { index, target in

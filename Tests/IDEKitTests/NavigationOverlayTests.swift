@@ -83,7 +83,22 @@ private let upperPane = EditorPaneIdentifier()
 private let lowerPane = EditorPaneIdentifier()
 private let rightPane = EditorPaneIdentifier()
 
-@Suite("NavigationOverlay", .serialized)
+/// Lets selections begin over windows that are not on screen, as those of the tests never are.
+private struct OffscreenWindowsTrait: SuiteTrait, TestTrait, TestScoping {
+    let isRecursive = true
+
+    func provideScope(
+        for test: Test,
+        testCase: Test.Case?,
+        performing function: @Sendable () async throws -> Void
+    ) async throws {
+        try await NavigationOverlayRequirements.$needsWindowOnScreen.withValue(false) {
+            try await function()
+        }
+    }
+}
+
+@Suite("NavigationOverlay", .serialized, OffscreenWindowsTrait())
 struct NavigationOverlayTests {
     // MARK: - Highlight and hit frames
 
@@ -1058,6 +1073,10 @@ struct NavigationOverlayTests {
     func cancellation(_ cancellation: Cancellation) async throws {
         let (host, rootView) = makeHost()
         defer { host.tearDown() }
+        if cancellation == .coveredWindowOrderedOut {
+            host.window.alphaValue = 0
+            host.window.orderFrontRegardless()
+        }
         let overlay = makeOverlay(in: rootView)
         let selection = Task { await overlay.selectTarget(in: host.window) }
         let overlayWindow = try await presentedOverlayWindow(over: host.window)
@@ -1092,8 +1111,7 @@ struct NavigationOverlayTests {
         case .coveredWindowMiniaturizing:
             notificationCenter.post(name: NSWindow.didMiniaturizeNotification, object: host.window)
         case .coveredWindowOrderedOut:
-            // The window of a test is never on screen, as one that was just ordered out.
-            notificationCenter.post(name: NSWindow.didChangeOcclusionStateNotification, object: host.window)
+            host.window.orderOut(nil)
         case .taskCancellation:
             selection.cancel()
         }
@@ -1140,6 +1158,32 @@ struct NavigationOverlayTests {
 
         overlayWindow.keyDown(with: try keyEvent(.returnKey))
         #expect(await selection.value == "left")
+    }
+
+    @MainActor
+    @Test("A window that is not on screen gets no overlay, since no one could answer it")
+    func windowOffScreen() async throws {
+        let (host, rootView) = makeHost()
+        defer { host.tearDown() }
+        let overlay = makeOverlay(in: rootView)
+
+        try await NavigationOverlayRequirements.$needsWindowOnScreen.withValue(true) {
+            let selection = Task { await overlay.selectTarget(in: host.window) }
+            for _ in 0..<100 {
+                await Task.yield()
+            }
+            let hasOverlay = host.window.childWindows?.isEmpty == false
+            overlay.cancel()
+            #expect(await selection.value == nil)
+            #expect(!hasOverlay)
+
+            host.window.alphaValue = 0
+            host.window.orderFrontRegardless()
+            let secondSelection = Task { await overlay.selectTarget(in: host.window) }
+            _ = try await presentedOverlayWindow(over: host.window)
+            overlay.cancel()
+            #expect(await secondSelection.value == nil)
+        }
     }
 
     @MainActor
@@ -1467,6 +1511,21 @@ struct NavigationOverlayTests {
             overlayWindow.keyDown(with: try keyEvent(keyStroke))
         }
         #expect(await selection.value == .pane(rightPane))
+    }
+
+    @MainActor
+    @Test("The edge of a split whose last pane was closed meanwhile is named by one that is left", .timeLimit(.minutes(1)))
+    func edgeOfSplitWithClosedLastPane() async throws {
+        let fixture = EditorPaneFixture()
+        defer { fixture.tearDown() }
+        let selection = Task { await fixture.selectTarget(startingAt: upperPane) }
+        let overlayWindow = try await presentedOverlayWindow(over: fixture.host.window)
+
+        fixture.paneViews[lowerPane]?.removeFromSuperview()
+        overlayWindow.keyDown(with: try keyEvent(.rightArrow))
+        overlayWindow.keyDown(with: try keyEvent(.returnKey))
+        // Named by the closed pane, it would be no place in the layout any more, and nothing would open.
+        #expect(await selection.value == .newPane(.onRight, relativeTo: upperPane))
     }
 
     @MainActor

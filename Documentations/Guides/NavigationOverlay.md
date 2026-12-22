@@ -101,7 +101,7 @@ let selectedIdentifier = await overlay.selectTarget(in: window)
 - 被盖住的窗口关闭、最小化或被移出屏幕；
 - 同一个窗口上又弹出一个浮层，前一个先以 `nil` 结束；
 - 调用方所在的 `Task` 被取消；
-- 一个目标都没有，例如 `paneView` 对每个分栏都返回 `nil`。这时浮层不出现，立刻返回。
+- 一个目标都没有（例如 `paneView` 对每个分栏都返回 `nil`），或者窗口本来就不在屏幕上。这两种情况浮层不出现，立刻返回。
 
 ## 7. 调用方必须遵守的契约
 

@@ -28,13 +28,16 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
         paneTitle: (EditorPaneIdentifier) -> String,
         paneView: (EditorPaneIdentifier) -> NSView?
     ) async -> EditorPaneTarget? {
+        let paneViews = Dictionary(uniqueKeysWithValues: layout.paneIdentifiers.compactMap { paneIdentifier in
+            paneView(paneIdentifier).map { (paneIdentifier, $0) }
+        })
         let targets = editorPaneTargets(
             of: layout,
             includingNewPanes: includesNewPanes,
             paneLabel: paneLabel,
             newPaneLabel: newPaneLabel,
             paneTitle: paneTitle,
-            paneView: paneView
+            paneView: { paneViews[$0] }
         )
         let overlay = NavigationOverlay(
             targets: targets,
@@ -50,7 +53,17 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
                 }
             }
         }
-        return await overlay.selectTarget(in: window)
+        guard let selectedTarget = await overlay.selectTarget(in: window) else { return nil }
+
+        // The edge of a child split goes by the split's last pane. If that one was closed meanwhile, any
+        // pane that is left names the same place.
+        if case .newPane(let placement, relativeTo: let namingPaneIdentifier) = selectedTarget,
+           paneViews[namingPaneIdentifier]?.window !== window,
+           let remainingPaneIdentifier = layout.paneIdentifiers(spannedBy: selectedTarget)
+               .last(where: { paneViews[$0]?.window === window }) {
+            return .newPane(placement, relativeTo: remainingPaneIdentifier)
+        }
+        return selectedTarget
     }
 
     /// The targets of `layout` that have a view, in its order. The edge of a child split has one as long

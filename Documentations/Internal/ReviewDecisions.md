@@ -49,3 +49,12 @@
 | R3-5 | `Sources/IDEKit/Containers/NavigatorTabViewController.swift` | `setTabItems(_:initialIndex:)` 传入越界 `initialIndex` 时跳过 `selectTab`，使 `tabView` 与 `segmentedControl` 选中态失同步 | 已修（未复审） | 越界 `initialIndex` 回退至 `fallbackIndex` 保证两者同步；回归测试：`navigatorTabViewControllerInitialSelectionTooltipsAndAutosave` | 2026-12-22 |
 | R3-6 | `Sources/IDEKit/Toolbar/TitleActivityIndicatorView.swift` | `playRetraction` 按值捕获发起时的 `isDeterminate`，0.15 s 回缩期内切不确定态仍触发 `rollBack()` | 已修（未复审） | 延迟回调改为读取当前 `self.fractionCompleted`，仅仍为确定进度 `< 1` 时触发 `rollBack()`；回归测试：`titleActivityIndicatorRollbackDoesNotLockUp` | 2026-12-22 |
 | R3-7 | `Tests/IDEKitCoreTests/EditorAreaStateMachineTests.swift` | `closeTab` 注释与实现相反且未覆盖单标签窗格分支 | 已修（未复审） | 修正注释并补测唯一窗格唯一标签返回 `false`、多窗格单标签联动关闭该窗格两条分支 | 2026-12-22 |
+
+## 2026-12-22 — `draft-navigation-overlay` 第 1 轮独立审查
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| NO-R1-1 | `Sources/IDEKit/NavigationOverlay/NavigationOverlay+EditorPane.swift` | 浮层开着时关掉子分栏组的最后一个分栏，整组的边仍可选，返回的目标却以已关掉的分栏命名，`EditorArea.open(_:at:)` 打不开 | 已修 | 返回前改用组内还在窗口里的分栏命名；回归测试：`edgeOfSplitWithClosedLastPane` | 2026-12-22 |
+| NO-R1-2 | `Sources/IDEKit/NavigationOverlay/NavigationOverlay.swift` | 窗口已经关闭、最小化或 `orderOut` 时调用 `selectTarget(in:)`，浮层不出现，调用一直不返回 | 已修 | 先查 `window.isVisible`，不在屏幕上就立刻返回 `nil`；测试窗口从不上屏，用任务局部值 `NavigationOverlayRequirements.needsWindowOnScreen` 关掉检查；回归测试：`windowOffScreen` | 2026-12-22 |
+| NO-R1-3 | `Sources/IDEKit/NavigationOverlay/NavigationOverlaySession.swift` | `orderOut` 靠遮挡状态通知得知，窗口原本被完全遮住时收不到 | 已修 | 探针实测 `orderOut` 时遮挡通知不来，而 `isVisible` 的 KVO 当场触发，改为观察后者；回归测试：`cancellation(.coveredWindowOrderedOut)` 改用真实的 `orderOut` | 2026-12-22 |
+| NO-R1-4 | `Documentations/Evolutions/draft-navigation-overlay.md` | 「测试约束」写的内部方法与实际测试方式不符 | 已修 | 改成现状：把构造的 `NSEvent` 直接交给窗口或视图的方法 | 2026-12-22 |

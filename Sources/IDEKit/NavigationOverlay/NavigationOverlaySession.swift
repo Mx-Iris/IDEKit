@@ -1,5 +1,11 @@
 import AppKit
 
+/// What a selection needs before it begins.
+enum NavigationOverlayRequirements {
+    /// Off only in tests, whose windows are never on screen.
+    @TaskLocal static var needsWindowOnScreen = true
+}
+
 /// One choice made with a navigation overlay: which target is highlighted, from the overlay's
 /// appearance to the result.
 ///
@@ -28,6 +34,8 @@ final class NavigationOverlaySession: NSObject {
 
     /// Set as long as `parentWindow` is.
     private var completionHandler: ((Int?) -> Void)?
+
+    private var parentWindowVisibilityObservation: NSKeyValueObservation?
 
     /// `false` until the overlay first becomes key: at once, or when the app is activated if it was not.
     private var hasOverlayBeenKey = false
@@ -73,6 +81,7 @@ final class NavigationOverlaySession: NSObject {
         self.completionHandler = nil
         Self.presentedSessions[ObjectIdentifier(parentWindow)] = nil
         NotificationCenter.default.removeObserver(self)
+        parentWindowVisibilityObservation = nil
         overlayWindow.dismiss(returningKeyStatus: overlayWindow.isKeyWindow)
         completionHandler(targetIndex)
     }
@@ -185,21 +194,20 @@ final class NavigationOverlaySession: NSObject {
         observe(NSWindow.didMiniaturizeNotification, of: parentWindow, with: #selector(selectionDidLoseItsPlace(_:)))
         observe(NSApplication.didResignActiveNotification, of: nil, with: #selector(selectionDidLoseItsPlace(_:)))
         observe(NSMenu.didBeginTrackingNotification, of: nil, with: #selector(selectionDidLoseItsPlace(_:)))
-        observe(
-            NSWindow.didChangeOcclusionStateNotification,
-            of: parentWindow,
-            with: #selector(parentWindowOcclusionStateDidChange(_:))
-        )
         observe(NSWindow.didBecomeKeyNotification, of: nil, with: #selector(windowDidBecomeKey(_:)))
+
+        // A window that is ordered out takes the overlay with it, and posts no notification of its own.
+        // Its occlusion state is no sign either: it stays the same for a window that was covered.
+        parentWindowVisibilityObservation = parentWindow.observe(\.isVisible) { [weak self] parentWindow, _ in
+            MainActor.assumeIsolated {
+                if !parentWindow.isVisible {
+                    self?.finish(with: nil)
+                }
+            }
+        }
     }
 
     @objc private func selectionDidLoseItsPlace(_ notification: Notification) {
-        finish(with: nil)
-    }
-
-    /// A window ordered out takes the overlay with it, and tells no one but in this way.
-    @objc private func parentWindowOcclusionStateDidChange(_ notification: Notification) {
-        guard let parentWindow, !parentWindow.isVisible else { return }
         finish(with: nil)
     }
 

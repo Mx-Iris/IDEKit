@@ -265,7 +265,9 @@ extension EditorArea {
 
 `includingNewPanes` 为 `false` 的浮层不走这张表，方向键用几何规则。
 
-去处不可用时（没有视图，或浮层开着时关掉了），沿同一方向从那个去处继续走，直到有可用的或到头。
+去处不可用时（没有视图，或浮层开着时关掉了），沿同一方向从那个去处继续走，直到有可用的或到头。选中整组的边、而代表它的分栏已经关掉时，返回值改用组内还在的分栏命名。
+
+窗口不在屏幕上时不弹浮层，立刻返回 `nil`：没人看得见，也不会再有通知来结束它。
 
 ### `IDEKit`
 
@@ -382,7 +384,7 @@ enum NavigationOverlayGeometry {
 | 菜单开始跟踪 | `NSMenu.didBeginTrackingNotification` |
 | 别的窗口成为 key，父窗口自己重新成为 key 也算 | `NSWindow.didBecomeKeyNotification` |
 | 父窗口关闭或最小化 | `NSWindow.willCloseNotification`、`didMiniaturizeNotification` |
-| 父窗口被 `orderOut`，它没有自己的通知 | `NSWindow.didChangeOcclusionStateNotification` 时已不可见 |
+| 父窗口被 `orderOut`，它没有自己的通知 | 观察 `NSWindow.isVisible`（KVO） |
 | 调用方 `Task` 取消 | `withTaskCancellationHandler` |
 
 App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口先成为 key 时，浮层把 key 接过来，不算取消。
@@ -391,7 +393,7 @@ App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口�
 
 **目标失效的刷新**：听父窗口的 `NSWindow.didUpdateNotification` 重算高亮，结果没变就不动图层。
 
-**测试约束**：macOS 27.2 上，`swift test` 的进程一旦处理窗口事件就会被系统以退出码 0 结束，所以测试不投递真实鼠标键盘事件，直接调会话的内部方法（`move(_:skippingEdges:)`、`highlightTarget(at:)`、`press()`、`release(at:)`、`confirm()`），并检查输出里有汇总行。
+**测试约束**：macOS 27.2 上，`swift test` 的进程一旦处理窗口事件就会被系统以退出码 0 结束，所以测试不投递事件，而是把构造好的 `NSEvent` 直接交给浮层窗口或高亮视图的方法，并检查输出里有汇总行。测试窗口不上屏，suite 用 `NavigationOverlayRequirements.needsWindowOnScreen` 关掉「窗口要在屏幕上」的检查。
 
 ## 影响
 
@@ -448,7 +450,7 @@ App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口�
    - 依赖：步骤 2、6
    - 行为：便捷入口列出的目标与 `EditorLayout.paneTargets` 一致；取不到视图的分栏不出现在浮层里；浮层开着时分栏视图被移出窗口，它不再可选
    - 验收：指南里的示例代码与演示页用的是同一段调用，示例 App 构建成功
-   - 证据：示例工程构建 → 退出码 0，`** BUILD SUCCEEDED **`；指南第 2、3 节与演示页的 `openEntry`、`moveFocus` 是同一段调用。`NavigationOverlayTests` 81 个、全套每种配置 159 个通过，零警告。截图：经便捷入口弹出的插入条与第 5 步一致，页面顶部有两个按钮
+   - 证据：示例工程构建 → 退出码 0，`** BUILD SUCCEEDED **`；指南第 2、3 节与演示页的 `openEntry`、`moveFocus` 是同一段调用。`NavigationOverlayTests` 81 个、全套每种配置 159 个通过（当时的数目），零警告。截图：经便捷入口弹出的插入条与第 5 步一致，页面顶部有两个按钮
 
 C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖：步骤 1–7
    - 验收：要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变
