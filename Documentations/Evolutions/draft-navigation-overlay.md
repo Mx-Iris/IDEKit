@@ -112,6 +112,7 @@ Machina 是看反汇编、引用和类型的工具，同时开三四个分栏对
 | `Tests/IDEKitCoreTests/EditorPaneTargetTests.swift` | 新增 | 目标清单、方向键规则、`open(_:at:)` | 核心规则 | 1、2 |
 | `Tests/IDEKitTests/NavigationOverlayTests.swift` | 新增 | 几何、会话、按键、取消路径 | 浮层行为 | 3、5–7 |
 | `Documentations/Guides/NavigationOverlay.md` | 新增 | 使用指南 | 宿主怎么接 | 7 |
+| `Documentations/Guides/EditorAreaAndAdapters.md` | 修改 | 补 `open(_:at:)`，链接到新指南 | 它是 `EditorArea` 的使用指南 | 7 |
 | `Documentations/Internal/AppKitRegressionContracts.md` | 修改 | 加「浮层窗口」一节 | 记录不能改坏的几条 | 7 |
 | `AGENTS.md`、`README.md` | 修改 | 示例 App 的位置与构建命令 | 新增了工程 | 4 |
 | `Documentations/README.md`、`Documentations/Evolutions/README.md` | 修改 | 登记指南与提案 | 索引 | 7 |
@@ -403,11 +404,11 @@ enum NavigationOverlayGeometry {
    - 行为：一个分栏给出自己、右边、下边三个目标；左右两栏给出六个目标；子分栏组里的分栏只有一条边，整组另有一条边；不含新分栏时只列分栏；整组的边跨越组内全部分栏；方向键规则表的每一行各有一个用例；从每个目标出发按任意方向，结果要么是 `nil`、要么在目标清单里
    - 验收：`queued-build swift test --filter EditorPaneTargetTests` → 退出码 0，输出以汇总行结尾（只有单元测试）
    - 证据：`queued-build swift test --filter EditorPaneTargetTests` → 退出码 0，`Test run with 20 tests in 1 suite passed`；`--filter IDEKitCoreTests` → 退出码 0，36 个测试通过，零警告
-2. **打开到目标** —— `EditorArea.swift`
+2. **[完成] 打开到目标** —— `EditorArea.swift`
    - 依赖：步骤 1
    - 行为：打开到已有分栏时记入它的当前标签并取得焦点；打开到新分栏时插入位置与目标的边一致，新分栏的历史里只有这一条；只有一个分栏、选下边时根方向变成上下；选整组的边时插在整组之后；分栏已不存在时返回 `nil` 且状态不变；`addPane(placed:)` 的行为不变
    - 验收：`queued-build swift test --filter IDEKitCoreTests` → 退出码 0，原有编辑区用例全部保留且通过（只有单元测试）
-   - 证据：（实现时填）
+   - 证据：`queued-build swift test --filter IDEKitCoreTests` → 退出码 0，`Test run with 44 tests in 8 suites passed`（原有 36 个全部保留），零警告
 3. **目标与几何** —— `NavigationOverlayTarget.swift`、`NavigationOverlayGeometry.swift`
    - 依赖：步骤 1
    - 行为：分栏的命中区向内缩 2 pt；右边与下边的插入条贴着边、粗 4 pt；插入条命中区两侧各 50 pt；重叠带里边优先于分栏；几何规则取同方向最近的目标；几何规则在没有更远目标时返回 `nil`

@@ -315,3 +315,187 @@ struct EditorPaneTargetTests {
         }
     }
 }
+
+/// Test entry identified by its name alone.
+private struct SymbolEntry: EditorNavigationEntry {
+    let name: String
+}
+
+private let openedEntry = SymbolEntry(name: "opened")
+
+/// An editor area laid out as `leading`, the child split of `splitFirst`, `splitMiddle` and
+/// `splitLast`, `trailing`. Each pane shows an entry of its own, and `leading` has focus.
+private struct SplitArea {
+    let area: EditorArea<SymbolEntry>
+    let leading: EditorPaneIdentifier
+    let splitFirst: EditorPaneIdentifier
+    let splitMiddle: EditorPaneIdentifier
+    let splitLast: EditorPaneIdentifier
+    let trailing: EditorPaneIdentifier
+
+    init(_ arrangement: Arrangement) {
+        var area = EditorArea<SymbolEntry>()
+        if area.layout.orientation != arrangement.orientation {
+            area.changeOrientation()
+        }
+        func addPane(_ placement: EditorPanePlacement, showing name: String) -> EditorPaneIdentifier {
+            area.addPane(placed: placement)
+            area.resetFocusedTab(to: SymbolEntry(name: name))
+            return area.focusedPaneIdentifier
+        }
+        leading = area.focusedPaneIdentifier
+        area.open(SymbolEntry(name: "leading"), in: .focusedTab)
+        splitFirst = addPane(arrangement.alongRoot, showing: "splitFirst")
+        trailing = addPane(arrangement.alongRoot, showing: "trailing")
+        area.focus(splitFirst)
+        splitMiddle = addPane(arrangement.acrossRoot, showing: "splitMiddle")
+        splitLast = addPane(arrangement.acrossRoot, showing: "splitLast")
+        area.focus(leading)
+        self.area = area
+    }
+
+    var split: EditorLayout.Item {
+        .split([splitFirst, splitMiddle, splitLast])
+    }
+}
+
+@Suite("Opening at an editor pane target")
+struct EditorAreaOpenAtTargetTests {
+    // MARK: - An existing pane
+
+    @Test("opening at a pane records the entry in its active tab and focuses it", arguments: Arrangement.all)
+    private func existingPane(arrangement: Arrangement) throws {
+        let fixture = SplitArea(arrangement)
+        var area = fixture.area
+        area.focus(fixture.splitMiddle)
+        area.open(SymbolEntry(name: "second tab"), in: .newTab)
+        area.focus(fixture.leading)
+        let paneBefore = try #require(area[fixture.splitMiddle])
+
+        let shownPaneIdentifier = area.open(openedEntry, at: .pane(fixture.splitMiddle))
+
+        #expect(shownPaneIdentifier == fixture.splitMiddle)
+        #expect(area.focusedPaneIdentifier == fixture.splitMiddle)
+        #expect(area.focusedPane.tabs.map(\.id) == paneBefore.tabs.map(\.id))
+        #expect(area.focusedPane.activeTabIdentifier == paneBefore.activeTabIdentifier)
+        #expect(area.focusedPane.tabs.map(\.history.entries) == [
+            [SymbolEntry(name: "splitMiddle")],
+            [SymbolEntry(name: "second tab"), openedEntry],
+        ])
+        #expect(area.focusedPane.activeTab.currentEntry == openedEntry)
+        #expect(area.layout == fixture.area.layout)
+        #expect(area[fixture.leading] == fixture.area[fixture.leading])
+    }
+
+    // MARK: - A new pane
+
+    @Test("a new pane holds the opened entry alone, takes focus and leaves the others as they were", arguments: Arrangement.all)
+    private func newPaneContents(arrangement: Arrangement) throws {
+        let fixture = SplitArea(arrangement)
+        for target in fixture.area.layout.paneTargets() {
+            guard case .newPane = target else { continue }
+            var area = fixture.area
+            let shownPaneIdentifier = area.open(openedEntry, at: target)
+            let newPaneIdentifier = try #require(shownPaneIdentifier)
+
+            #expect(fixture.area[newPaneIdentifier] == nil)
+            #expect(area.focusedPaneIdentifier == newPaneIdentifier)
+            #expect(area.focusedPane.tabs.map(\.history.entries) == [[openedEntry]])
+            #expect(area.focusedPane.activeTab.currentEntry == openedEntry)
+            #expect(area.panes.filter { $0.key != newPaneIdentifier } == fixture.area.panes)
+        }
+    }
+
+    @Test("a root pane's edges put the new pane beside that pane, not the focused one", arguments: Arrangement.all)
+    private func edgesOfRootPane(arrangement: Arrangement) throws {
+        let fixture = SplitArea(arrangement)
+
+        var alongRoot = fixture.area
+        let shownPaneAlongRoot = alongRoot.open(openedEntry, at: .newPane(arrangement.alongRoot, relativeTo: fixture.trailing))
+        let paneAlongRoot = try #require(shownPaneAlongRoot)
+        #expect(alongRoot.layout.items == [.pane(fixture.leading), fixture.split, .pane(fixture.trailing), .pane(paneAlongRoot)])
+
+        var acrossRoot = fixture.area
+        let shownPaneAcrossRoot = acrossRoot.open(openedEntry, at: .newPane(arrangement.acrossRoot, relativeTo: fixture.trailing))
+        let paneAcrossRoot = try #require(shownPaneAcrossRoot)
+        #expect(acrossRoot.layout.items == [.pane(fixture.leading), fixture.split, .split([fixture.trailing, paneAcrossRoot])])
+    }
+
+    @Test("the edge of a pane in a child split puts the new pane after it in the split", arguments: Arrangement.all)
+    private func edgeOfPaneInSplit(arrangement: Arrangement) throws {
+        let fixture = SplitArea(arrangement)
+        var area = fixture.area
+        let shownPaneIdentifier = area.open(openedEntry, at: .newPane(arrangement.acrossRoot, relativeTo: fixture.splitFirst))
+        let newPaneIdentifier = try #require(shownPaneIdentifier)
+        #expect(area.layout.items == [
+            .pane(fixture.leading),
+            .split([fixture.splitFirst, newPaneIdentifier, fixture.splitMiddle, fixture.splitLast]),
+            .pane(fixture.trailing),
+        ])
+    }
+
+    @Test("the edge of a whole split, named by any of its panes, puts the new pane after the split", arguments: Arrangement.all)
+    private func edgeOfWholeSplit(arrangement: Arrangement) throws {
+        let fixture = SplitArea(arrangement)
+        for paneIdentifier in [fixture.splitFirst, fixture.splitMiddle, fixture.splitLast] {
+            var area = fixture.area
+            let shownPaneIdentifier = area.open(openedEntry, at: .newPane(arrangement.alongRoot, relativeTo: paneIdentifier))
+            let newPaneIdentifier = try #require(shownPaneIdentifier)
+            #expect(area.layout.orientation == arrangement.orientation)
+            #expect(area.layout.items == [.pane(fixture.leading), fixture.split, .pane(newPaneIdentifier), .pane(fixture.trailing)])
+        }
+    }
+
+    @Test("below the only pane, the root turns to stacked")
+    func belowOnlyPane() throws {
+        var area = EditorArea<SymbolEntry>()
+        let onlyPane = area.focusedPaneIdentifier
+        #expect(area.layout.orientation == .sideBySide)
+
+        let shownPaneIdentifier = area.open(openedEntry, at: .newPane(.below, relativeTo: onlyPane))
+        let newPaneIdentifier = try #require(shownPaneIdentifier)
+
+        #expect(area.layout.orientation == .stacked)
+        #expect(area.layout.items == [.pane(onlyPane), .pane(newPaneIdentifier)])
+    }
+
+    // MARK: - A pane that is gone
+
+    @Test("a target whose pane was closed opens nothing and changes nothing", arguments: Arrangement.all)
+    private func closedPane(arrangement: Arrangement) {
+        let fixture = SplitArea(arrangement)
+        var area = fixture.area
+        area.closePane(fixture.splitLast)
+        let areaBefore = area
+        let targets: [EditorPaneTarget] = [
+            .pane(fixture.splitLast),
+            .newPane(.onRight, relativeTo: fixture.splitLast),
+            .newPane(.below, relativeTo: fixture.splitLast),
+        ]
+        for target in targets {
+            let shownPaneIdentifier = area.open(openedEntry, at: target)
+            #expect(shownPaneIdentifier == nil)
+            #expect(area == areaBefore)
+        }
+    }
+
+    // MARK: - Adding a pane
+
+    @Test("adding a pane still places it beside the focused pane, showing that pane's current entry", arguments: Arrangement.all)
+    private func addingPane(arrangement: Arrangement) {
+        let fixture = SplitArea(arrangement)
+        var area = fixture.area
+        area.focus(fixture.splitMiddle)
+        area.open(openedEntry, in: .focusedTab)
+
+        area.addPane(placed: arrangement.acrossRoot)
+
+        let newPaneIdentifier = area.focusedPaneIdentifier
+        #expect(area.layout.items == [
+            .pane(fixture.leading),
+            .split([fixture.splitFirst, fixture.splitMiddle, newPaneIdentifier, fixture.splitLast]),
+            .pane(fixture.trailing),
+        ])
+        #expect(area.focusedPane.tabs.map(\.history.entries) == [[openedEntry]])
+    }
+}

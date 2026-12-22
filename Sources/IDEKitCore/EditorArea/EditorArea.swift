@@ -147,12 +147,33 @@ public struct EditorArea<Entry: EditorNavigationEntry>: Hashable, Sendable {
                 let placement: EditorPanePlacement = layout.orientation == .sideBySide ? .onRight : .below
                 insertPane(
                     EditorPane(tab: DocumentTab(history: NavigationHistory(entry: entry))),
-                    placed: placement
+                    placed: placement,
+                    relativeTo: focusedPaneIdentifier
                 )
             } else {
                 focusedPaneIdentifier = layout.paneIdentifier(after: focusedPaneIdentifier)
                 updateActiveTab(ofPane: focusedPaneIdentifier) { $0.history.record(entry) }
             }
+        }
+        return focusedPaneIdentifier
+    }
+
+    /// Shows `entry` at `target`, returning the pane that displays it and now has focus, or `nil`
+    /// when the target's pane is no longer in the area.
+    @discardableResult
+    public mutating func open(_ entry: Entry, at target: EditorPaneTarget) -> EditorPaneIdentifier? {
+        switch target {
+        case .pane(let paneIdentifier):
+            guard panes[paneIdentifier] != nil else { return nil }
+            focusedPaneIdentifier = paneIdentifier
+            updateActiveTab(ofPane: paneIdentifier) { $0.history.record(entry) }
+        case .newPane(let placement, let sourcePaneIdentifier):
+            guard panes[sourcePaneIdentifier] != nil else { return nil }
+            insertPane(
+                EditorPane(tab: DocumentTab(history: NavigationHistory(entry: entry))),
+                placed: placement,
+                relativeTo: sourcePaneIdentifier
+            )
         }
         return focusedPaneIdentifier
     }
@@ -338,7 +359,7 @@ public struct EditorArea<Entry: EditorNavigationEntry>: Hashable, Sendable {
     /// entry alone (without back/forward history), and focuses it.
     public mutating func addPane(placed placement: EditorPanePlacement) {
         let initialHistory = focusedPane.activeTab.currentEntry.map(NavigationHistory.init(entry:)) ?? NavigationHistory()
-        insertPane(EditorPane(tab: DocumentTab(history: initialHistory)), placed: placement)
+        insertPane(EditorPane(tab: DocumentTab(history: initialHistory)), placed: placement, relativeTo: focusedPaneIdentifier)
     }
 
     /// Closes `paneIdentifier`, transferring focus to its layout successor when focused. Closing the
@@ -385,9 +406,14 @@ public struct EditorArea<Entry: EditorNavigationEntry>: Hashable, Sendable {
 
     // MARK: - Helpers
 
-    private mutating func insertPane(_ pane: EditorPane<Entry>, placed placement: EditorPanePlacement) {
+    /// Adds `pane` beside `sourcePaneIdentifier`, which must be one of `panes`, and focuses it.
+    private mutating func insertPane(
+        _ pane: EditorPane<Entry>,
+        placed placement: EditorPanePlacement,
+        relativeTo sourcePaneIdentifier: EditorPaneIdentifier
+    ) {
         panes[pane.id] = pane
-        layout.insert(pane.id, placed: placement, relativeTo: focusedPaneIdentifier)
+        layout.insert(pane.id, placed: placement, relativeTo: sourcePaneIdentifier)
         focusedPaneIdentifier = pane.id
     }
 
