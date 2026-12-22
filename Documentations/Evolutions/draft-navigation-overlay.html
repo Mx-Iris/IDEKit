@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 分栏选择浮层</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 分栏选择浮层</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-navigation-overlay.md</code></dd></div>
+    <div><dt>关联提案</dt><dd><a href="0001-initial-idekit-package.html">0001</a> · <a href="draft-exhibit-gallery.html">代码片段画廊</a></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>打开一个条目之前，在窗口上盖一层透明浮层，让用户用鼠标或方向键选「在哪个分栏打开」，也可以选两个分栏之间的位置插入新分栏。选中的地方用强调色标出，并写明会发生什么（Open in Editor / Open in New Editor）。</p>
+  <p>同一个浮层也能只列分栏、不列插入位置，用来做「把焦点移到某个分栏」。Machina 与 RuntimeViewer 分栏一多，就不必再靠「下一个分栏」去猜条目会开在哪。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p><code>EditorArea.open(_:in:)</code> 现在只有三个去处：当前标签、新标签、下一个分栏。</p>
+  <ul>
+    <li><strong>三个以上分栏时，用户指定不了目标。</strong><code>.nextEditorPane</code> 按阅读顺序取下一个。要开到别的分栏，只能先点那个分栏，再回来点条目；而条目常在被点掉的那个分栏里。</li>
+    <li><strong>已有多个分栏时，没有「打开到新分栏」。</strong><code>.nextEditorPane</code> 只在仅有一个分栏时才新建；其余情况要先 <code>addPane</code> 再 <code>open</code>，而 <code>addPane</code> 会把当前条目放进新分栏，它的后退历史里就多出一条用户没打开过的内容。</li>
+    <li><strong>插入位置只能相对当前焦点分栏。</strong><code>EditorArea.insertPane</code> 固定以 <code>focusedPaneIdentifier</code> 为基准。</li>
+  </ul>
+  <p>Machina 是看反汇编、引用和类型的工具，同时开三四个分栏对照是常态，正好落在这三个缺口上。Xcode 用 <code>IDENavigationOverlay</code> 解决同一个问题。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ol>
+    <li><strong><code>IDEKitCore</code> 加「目标」模型</strong>：值类型 <code>EditorPaneTarget</code> 表示「某个分栏」或「某个分栏旁边的新分栏」。<code>EditorLayout</code> 能列出全部目标、按方向给出下一个目标，<code>EditorArea</code> 能把条目直接打开到一个目标。不碰视图，可以单独测。</li>
+    <li><strong><code>IDEKit</code> 加浮层</strong>：<code>NavigationOverlay</code> 只认识「一组带标识的目标，每个目标由几个视图围出一块区域」，不知道编辑器的存在。另给一个便捷入口，直接收 <code>EditorLayout</code> 和「分栏标识 → 视图」的闭包。</li>
+  </ol>
+  <h3>行为规则</h3>
+  <ul>
+    <li><strong>一次选择，恰好一个结果</strong>：入口是 <code>async</code> 函数，返回选中的目标；取消、App 失活、菜单打开、父窗口关闭、调用方的 <code>Task</code> 被取消，都返回 <code>nil</code>。</li>
+    <li><strong>同一个窗口同时只有一个浮层</strong>：再开一个时，前一个先以取消结束。</li>
+    <li><strong>鼠标</strong>：移动时高亮跟到指针下的目标，移到空处保持原高亮；按下时高亮加深，在同一目标上松开才算选中，拖到别处松开则恢复原状、继续等待。Xcode 不看松开的位置，这里照按钮的习惯改了。</li>
+    <li><strong>键盘</strong>：与 Xcode 一致。默认高亮在焦点分栏，所以直接按 Return 就是「在当前分栏打开」。</li>
+    <li><strong>选完之后</strong>：浮层关闭，父窗口重新成为 key window，原来的 first responder 不变。</li>
+    <li><strong>减弱动态效果</strong>：系统开启时，高亮直接跳到位。</li>
+    <li><strong>目标失效</strong>：浮层开着时分栏被关掉，对应目标随即不可选；<code>EditorArea.open(_:at:)</code> 收到已不存在的分栏时返回 <code>nil</code>，状态不变。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>⌘ / ⌥ 改成新窗口、新标签打开</strong>：Xcode 自己也没启用，见调研。</li>
+    <li><strong>一次覆盖多个窗口</strong>：IDEKit 的 <code>EditorArea</code> 是单窗口的值类型，没有「工作区里的所有窗口」这个概念，等宿主有了再说。</li>
+    <li><strong>浮层开着时还能点窗口标签栏</strong>：只在多窗口版本里才有意义。</li>
+    <li><strong>决定什么时候弹浮层</strong>：哪种点击、哪个快捷键触发，由宿主定。</li>
+    <li><strong>最大化分栏的处理</strong>：IDEKit 没有最大化。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="Module structure">
+    <rect class="group" x="10" y="10" width="400" height="330" rx="10"/>
+    <text class="group-label" x="22" y="30">IDEKitCore (no AppKit)</text>
+    <rect class="box-added" x="25" y="44" width="370" height="44" rx="6"/><text x="35" y="62">MoveDirection</text><text class="caption" x="35" y="79">.up .down .left .right</text>
+    <rect class="box-added" x="25" y="98" width="370" height="44" rx="6"/><text x="35" y="116">EditorPaneTarget</text><text class="caption" x="35" y="133">.pane(id) | .newPane(placement, relativeTo: id)</text>
+    <rect class="box-changed" x="25" y="152" width="370" height="78" rx="6"/><text x="35" y="170">EditorLayout</text><text class="caption" x="35" y="187">+ paneTargets(includingNewPanes:)</text><text class="caption" x="35" y="203">+ paneTarget(_:from:)</text><text class="caption" x="35" y="219">+ paneIdentifiers(spannedBy:)</text>
+    <rect class="box-changed" x="25" y="240" width="370" height="44" rx="6"/><text x="35" y="258">EditorArea</text><text class="caption" x="35" y="275">+ open(_:at:)</text>
+
+    <rect class="group" x="440" y="10" width="550" height="330" rx="10"/>
+    <text class="group-label" x="452" y="30">IDEKit / NavigationOverlay</text>
+    <rect class="box-added" x="455" y="44" width="255" height="44" rx="6"/><text x="465" y="62">NavigationOverlay+EditorPane</text><text class="caption" x="465" y="79">only file that knows EditorLayout</text>
+    <rect class="box-added" x="455" y="112" width="255" height="44" rx="6"/><text x="465" y="130">NavigationOverlay&lt;ID&gt;</text><text class="caption" x="465" y="147">public, generic, async result</text>
+    <rect class="box-added" x="730" y="112" width="245" height="44" rx="6"/><text x="740" y="130">NavigationOverlayTarget&lt;ID&gt;</text><text class="caption" x="740" y="147">public value: views, shape, label</text>
+    <rect class="box-added" x="455" y="184" width="520" height="44" rx="6"/><text x="465" y="202">NavigationOverlaySession</text><text class="caption" x="465" y="219">internal, targets by index, one per parent window</text>
+    <rect class="box-added" x="455" y="262" width="165" height="60" rx="6"/><text x="465" y="282">…Window</text><text class="caption" x="465" y="299">child window: keys,</text><text class="caption" x="465" y="314">mouse, accessibility</text>
+    <rect class="box-added" x="632" y="262" width="165" height="60" rx="6"/><text x="642" y="282">…HighlightView</text><text class="caption" x="642" y="299">layers only</text>
+    <rect class="box-added" x="810" y="262" width="165" height="60" rx="6"/><text x="820" y="282">…Geometry</text><text class="caption" x="820" y="299">pure functions</text>
+
+    <rect class="group" x="440" y="360" width="550" height="95" rx="10"/>
+    <text class="group-label" x="452" y="380">Examples/IDEKitExample</text>
+    <rect class="box-added" x="455" y="392" width="520" height="46" rx="6"/><text x="465" y="410">IDEKitExample.app</text><text class="caption" x="465" y="428">demo pages, launch arguments pick page and state; uses local package ../..</text>
+
+    <path class="arrow" d="M 455 66 L 395 180"/>
+    <path class="arrow" d="M 582 88 L 582 112"/>
+    <path class="arrow" d="M 710 134 L 730 134"/>
+    <path class="arrow" d="M 582 156 L 582 184"/>
+    <path class="arrow" d="M 537 228 L 537 262"/>
+    <path class="arrow" d="M 714 228 L 714 262"/>
+    <path class="arrow" d="M 892 228 L 892 262"/>
+    <path class="arrow" d="M 210 152 L 210 142"/>
+    <path class="arrow" d="M 210 240 L 210 230"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：核心层加目标模型，AppKit 层加浮层；浮层本体不认识编辑器。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="Selection flow">
+    <rect class="box-kept" x="10" y="20" width="170" height="50" rx="6"/><text x="20" y="40">Host</text><text class="caption" x="20" y="57">click on an entry</text>
+    <rect class="box-added" x="240" y="20" width="250" height="50" rx="6"/><text x="250" y="40">selectEditorPaneTarget</text><text class="caption" x="250" y="57">async, one result</text>
+    <rect class="box-added" x="560" y="10" width="200" height="34" rx="6"/><text x="570" y="32">layout.paneTargets</text>
+    <rect class="box-kept" x="560" y="52" width="200" height="34" rx="6"/><text x="570" y="74">paneView(id) frames</text>
+    <rect class="box-added" x="240" y="120" width="250" height="50" rx="6"/><text x="250" y="140">Session: arrow key</text><text class="caption" x="250" y="157">highlight moves</text>
+    <rect class="box-added" x="560" y="104" width="200" height="34" rx="6"/><text x="570" y="126">layout.paneTarget</text>
+    <rect class="box-added" x="560" y="150" width="200" height="34" rx="6"/><text x="570" y="172">Geometry.nearest</text>
+    <text class="caption" x="775" y="172">while command is held</text>
+    <rect class="box-changed" x="240" y="220" width="250" height="50" rx="6"/><text x="250" y="240">editorArea.open(_:at:)</text><text class="caption" x="250" y="257">target or nil when cancelled</text>
+    <rect class="box-kept" x="560" y="204" width="300" height="34" rx="6"/><text x="570" y="226">.pane: record in active tab, focus</text>
+    <rect class="box-kept" x="560" y="250" width="300" height="34" rx="6"/><text x="570" y="272">.newPane: layout.insert, focus</text>
+    <path class="arrow" d="M 180 45 L 240 45"/>
+    <path class="arrow" d="M 490 38 L 560 28"/>
+    <path class="arrow" d="M 490 52 L 560 68"/>
+    <path class="arrow" d="M 365 70 L 365 120"/>
+    <path class="arrow" d="M 490 138 L 560 122"/>
+    <path class="arrow arrow-weak" d="M 490 152 L 560 166"/>
+    <path class="arrow" d="M 365 170 L 365 220"/>
+    <path class="arrow" d="M 490 238 L 560 222"/>
+    <path class="arrow" d="M 490 252 L 560 266"/>
+  </svg>
+  </div>
+  <p class="figure-caption">一次选择的流程。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 330" role="img" aria-label="Insertion edge highlighted">
+    <rect class="group" x="10" y="10" width="980" height="310" rx="10"/>
+    <text class="group-label" x="22" y="30">parent window : NSWindow (stays main), covered by NavigationOverlayWindow (child, clear, key)</text>
+    <rect class="box-kept" x="25" y="42" width="950" height="30" rx="6"/><text class="caption" x="35" y="62">toolbar / tab bar: covered, not a target</text>
+    <rect class="box-kept" x="25" y="82" width="470" height="225" rx="6"/><text x="35" y="104">pane A</text><text class="caption" x="35" y="122">focused pane</text>
+    <rect class="box-kept" x="505" y="82" width="470" height="107" rx="6"/><text x="700" y="104">pane B</text>
+    <rect class="box-kept" x="505" y="199" width="470" height="108" rx="6"/><text x="700" y="221">pane C</text>
+    <rect class="box-added" x="497" y="84" width="6" height="221" rx="3"/>
+    <circle class="box-added" cx="500" cy="84" r="6"/><circle class="box-added" cx="500" cy="305" r="6"/>
+    <rect class="box-added" x="410" y="178" width="180" height="34" rx="6"/><text x="428" y="200">Open in New Editor</text>
+    <text class="caption" x="608" y="150">insertion bar 4 pt, dots at both ends</text>
+    <text class="caption" x="608" y="168">hit area: 50 pt to each side</text>
+  </svg>
+  </div>
+  <p class="figure-caption">高亮在左侧分栏的右边：松开鼠标或按 Return，新分栏插在左侧分栏之后。</p>
+  <div class="figure">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="Pane highlighted">
+    <rect class="group" x="10" y="10" width="980" height="230" rx="10"/>
+    <rect class="box-added" x="25" y="24" width="470" height="203" rx="6"/><text x="35" y="46">pane A</text><text class="caption" x="35" y="64">accent fill 25 % (35 % while pressed), 2 pt border, corner 5</text>
+    <rect class="box-added" x="185" y="110" width="150" height="34" rx="6"/><text x="207" y="132">Open in Editor</text>
+    <rect class="box-kept" x="505" y="24" width="470" height="96" rx="6"/><text x="515" y="46">pane B</text>
+    <rect class="box-kept" x="505" y="130" width="470" height="97" rx="6"/><text x="515" y="152">pane C</text>
+  </svg>
+  </div>
+  <p class="figure-caption">高亮在分栏本身：条目打开到这个分栏的当前标签。</p>
+  <div class="tree">
+  <ul>
+    <li><span class="node">parent window <span class="type">: NSWindow</span></span>
+      <ul>
+        <li><span class="node">contentViewController …</span><span class="note">不动，保留它的 first responder</span></li>
+        <li><span class="node node-added">NavigationOverlayWindow <span class="type">: NSWindow</span></span><span class="note">childWindows，排在上方</span>
+          <ul>
+            <li><span class="node node-added">NavigationOverlayHighlightView <span class="type">: LayerBackedView</span></span><span class="note">contentView，不翻转</span>
+              <ul>
+                <li><span class="node node-added">contrastLayer <span class="type">: CALayer</span></span><span class="note">只有插入条有，外扩 1 pt</span></li>
+                <li><span class="node node-added">highlightLayer <span class="type">: CALayer</span></span><span class="note">填充与边框，取自当前目标</span></li>
+                <li><span class="node node-added">endDotLayers <span class="type">: [CAShapeLayer]</span></span><span class="note">只有插入条有</span></li>
+                <li><span class="node node-added">labelLayer <span class="type">: CALayer → CATextLayer</span></span><span class="note">文字：NavigationOverlayTarget.label</span></li>
+              </ul>
+            </li>
+            <li><span class="node node-added">accessibilityElement <span class="type">: NSAccessibilityElement</span></span><span class="note">role .button，按下等于确认</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/IDEKitCore/Presentation/MoveDirection.swift</code></td><td><span class="tag tag-added">新增</span></td><td>上下左右四个方向</td><td>浮层不认识编辑器，方向类型要中立</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKitCore/EditorArea/EditorPaneTarget.swift</code> · <code>EditorPaneTarget</code></td><td><span class="tag tag-added">新增</span></td><td>目标枚举</td><td>浮层与编辑区之间的共同语言</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>extension EditorLayout</code></td><td><span class="tag tag-added">新增</span></td><td><code>paneTargets(includingNewPanes:)</code>、<code>paneIdentifiers(spannedBy:)</code>、<code>paneTarget(_:from:)</code></td><td>列目标、算区域、方向键规则</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKitCore/EditorArea/EditorLayout.swift</code> · <code>Location</code>、<code>location(of:)</code></td><td><span class="tag tag-changed">修改</span></td><td><code>private</code> 改成 <code>internal</code></td><td>同模块的扩展要用到</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKitCore/EditorArea/EditorArea.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>open(_:at:)</code>；<code>insertPane</code> 加「相对哪个分栏」参数</td><td>打开到任意目标</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlayTarget.swift</code></td><td><span class="tag tag-added">新增</span></td><td>目标的标识、围成区域的视图、形状、提示文字</td><td>浮层的输入</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlayGeometry.swift</code></td><td><span class="tag tag-added">新增</span></td><td>高亮区、命中区、几何最近规则（纯函数）</td><td>不开窗口就能测</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlayWindow.swift</code></td><td><span class="tag tag-added">新增</span></td><td>透明子窗口、键盘与鼠标入口、无障碍元素</td><td>承载浮层</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlayHighlightView.swift</code></td><td><span class="tag tag-added">新增</span></td><td>高亮、插入条、圆点、提示胶囊的图层</td><td>显示</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlaySession.swift</code></td><td><span class="tag tag-added">新增</span></td><td>非泛型的会话：当前高亮、确认、取消、父窗口跟踪、每窗口唯一</td><td>行为集中一处，泛型外壳保持很薄</td><td class="numeric">5、6</td></tr>
+      <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlay.swift</code></td><td><span class="tag tag-added">新增</span></td><td>公开入口：泛型标识与 <code>async</code> 结果</td><td>宿主调用</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlay+EditorPane.swift</code></td><td><span class="tag tag-added">新增</span></td><td>收 <code>EditorLayout</code> 的便捷入口</td><td>编辑区一行接入</td><td class="numeric">7</td></tr>
+      <tr><td><code>Examples/IDEKitExample/IDEKitExample.xcodeproj</code></td><td><span class="tag tag-added">新增</span></td><td>只放演示页的 macOS App，源码目录与磁盘同步，引用本地包 <code>../..</code></td><td>IDEKit 没有能打开看的地方</td><td class="numeric">4</td></tr>
+      <tr><td><code>Examples/IDEKitExample/IDEKitExample/</code>：<code>AppDelegate</code>、<code>DemoBrowserWindowController</code>、<code>DemoCatalog</code></td><td><span class="tag tag-added">新增</span></td><td>左侧演示列表、右侧演示页；启动参数可直接进某一页、某个状态</td><td>截图验收时不用点击</td><td class="numeric">4</td></tr>
+      <tr><td>同上 · <code>Demos/NavigationOverlayDemoViewController.swift</code></td><td><span class="tag tag-added">新增</span></td><td>三个分栏的编辑区，按钮与 ⌘J 弹出浮层</td><td>演示与验收</td><td class="numeric">4、7</td></tr>
+      <tr><td><code>Tests/IDEKitCoreTests/EditorPaneTargetTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>目标清单、方向键规则、<code>open(_:at:)</code></td><td>核心规则</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>Tests/IDEKitTests/NavigationOverlayTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>几何、会话、按键、取消路径</td><td>浮层行为</td><td class="numeric">3、5–7</td></tr>
+      <tr><td><code>Documentations/Guides/NavigationOverlay.md</code></td><td><span class="tag tag-added">新增</span></td><td>使用指南</td><td>宿主怎么接</td><td class="numeric">7</td></tr>
+      <tr><td><code>Documentations/Internal/AppKitRegressionContracts.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加「浮层窗口」一节</td><td>记录不能改坏的几条</td><td class="numeric">7</td></tr>
+      <tr><td><code>AGENTS.md</code>、<code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>示例 App 的位置与构建命令</td><td>新增了工程</td><td class="numeric">4</td></tr>
+      <tr><td><code>Documentations/README.md</code>、<code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记指南与提案</td><td>索引</td><td class="numeric">7</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>调用点</summary>
+    <div class="details-body">
+<pre><code>guard let target = await NavigationOverlay.selectEditorPaneTarget(
+    in: window,
+    layout: editorArea.layout,
+    initialPaneIdentifier: editorArea.focusedPaneIdentifier,
+    paneTitle: { title(ofPane: $0) },
+    paneView: { paneViewControllers[$0]?.view }
+) else { return }
+editorArea.open(entry, at: target)</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>IDEKitCore 的接口</summary>
+    <div class="details-body">
+<pre><code>/// Where an entry can be opened in a laid-out editor area.
+public enum EditorPaneTarget: Hashable, Sendable {
+    /// A pane that is already there.
+    case pane(EditorPaneIdentifier)
+
+    /// A new pane beside an existing one, placed as `EditorLayout.insert(_:placed:relativeTo:)` places it.
+    case newPane(EditorPanePlacement, relativeTo: EditorPaneIdentifier)
+}
+
+/// The way an arrow key moves, shared by everything in IDEKit the arrow keys move through.
+public enum MoveDirection: Hashable, Sendable, CaseIterable {
+    case up, down, left, right
+}
+
+extension EditorLayout {
+    /// Every target of the layout, in reading order, each pane followed by the edges a new pane can take.
+    public func paneTargets(includingNewPanes includesNewPanes: Bool = true) -&gt; [EditorPaneTarget]
+
+    /// The panes whose combined area `target` belongs to: one pane, or every pane of a child split
+    /// when the new pane goes after the whole split.
+    public func paneIdentifiers(spannedBy target: EditorPaneTarget) -&gt; [EditorPaneIdentifier]
+
+    /// The target an arrow key moves to from `target`, or `nil` at the edge of the layout.
+    public func paneTarget(_ direction: MoveDirection, from target: EditorPaneTarget) -&gt; EditorPaneTarget?
+}
+
+extension EditorArea {
+    /// Shows `entry` at `target`, returning the pane that displays it and now has focus, or `nil`
+    /// when the target's pane is no longer in the area.
+    @discardableResult
+    public mutating func open(_ entry: Entry, at target: EditorPaneTarget) -&gt; EditorPaneIdentifier?
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>目标清单与方向键规则</summary>
+    <div class="details-body">
+      <p>根方向 <code>side</code>，子分栏组方向 <code>cross = side.opposite</code>。</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>分栏所在</th><th>给出的目标</th></tr></thead>
+        <tbody>
+          <tr><td>根上的分栏</td><td><code>.pane(p)</code>、<code>.newPane(.onRight, p)</code>、<code>.newPane(.below, p)</code></td></tr>
+          <tr><td>子分栏组里的分栏</td><td><code>.pane(p)</code>、<code>.newPane(cross, p)</code></td></tr>
+          <tr><td>每个子分栏组，列在组内分栏之后</td><td><code>.newPane(side, 组内最后一个分栏)</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>最后一行固定用组内<strong>最后一个</strong>分栏作代表，保证同一处位置只有一个值。<code>paneIdentifiers(spannedBy:)</code> 对它返回组内全部分栏，其余目标返回自己的一个分栏。</p>
+      <p>「前进」指右与下，「后退」指左与上；「自己的方向」指该分栏所在那一级的排列方向。</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>当前高亮</th><th>按键</th><th>去处</th></tr></thead>
+        <tbody>
+          <tr><td>分栏</td><td>前进，自己的方向</td><td>自己的那条边</td></tr>
+          <tr><td>分栏</td><td>前进，另一个方向</td><td>根分栏：自己的另一条边；组内分栏：整组的边</td></tr>
+          <tr><td>分栏</td><td>后退，自己的方向</td><td>前一个兄弟的边，没有就不动</td></tr>
+          <tr><td>分栏</td><td>后退，另一个方向</td><td>根分栏：不动；组内分栏：整组前一项的边</td></tr>
+          <tr><td>分栏的边</td><td>后退，沿这条边的朝向</td><td>分栏自己</td></tr>
+          <tr><td>分栏的边</td><td>前进，沿这条边的朝向</td><td>边在自己的方向上：下一个兄弟（是子组就取第一个分栏）；否则不动</td></tr>
+          <tr><td>分栏的边</td><td>前进，垂直方向</td><td>根分栏：自己的另一条边；组内分栏：整组的边</td></tr>
+          <tr><td>分栏的边</td><td>后退，垂直方向</td><td>根分栏：该方向是根方向时取前一个兄弟的边，否则不动；组内分栏：整组前一项的边</td></tr>
+          <tr><td>整组的边</td><td>后退（根方向或组方向）</td><td>组内第一个分栏</td></tr>
+          <tr><td>整组的边</td><td>前进，组方向</td><td>组内最后一个分栏</td></tr>
+          <tr><td>整组的边</td><td>前进，根方向</td><td>下一项（是子组就取第一个分栏）</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p><code>includingNewPanes</code> 为 <code>false</code> 的浮层不走这张表，方向键用几何规则。</p>
+    </div>
+  </details>
+  <details>
+    <summary>IDEKit 的接口</summary>
+    <div class="details-body">
+<pre><code>/// One place a `NavigationOverlay` offers.
+public struct NavigationOverlayTarget&lt;Identifier: Hashable&gt;: Identifiable {
+    public enum Shape: Hashable, Sendable {
+        /// The whole area, filled.
+        case region
+        /// A bar along one edge of the area, for inserting something there.
+        case edge(NSRectEdge)
+    }
+
+    public typealias ID = Identifier
+
+    public let id: ID
+
+    /// The views whose visible parts, inside their safe areas, make up the area.
+    public var views: [NSView]
+
+    public var shape: Shape
+
+    /// Shown in the middle of the highlight; empty shows nothing.
+    public var label: String
+
+    /// Read by VoiceOver when the target is highlighted.
+    public var accessibilityLabel: String
+
+    public init(id: ID, views: [NSView], shape: Shape = .region, label: String = "", accessibilityLabel: String)
+}
+
+/// A transparent layer over a window that lets the user pick one of several places in it.
+@MainActor
+public final class NavigationOverlay&lt;TargetIdentifier: Hashable&gt; {
+    public init(
+        targets: [NavigationOverlayTarget&lt;TargetIdentifier&gt;],
+        initialTargetIdentifier: TargetIdentifier? = nil,
+        accessibilityTitle: String
+    )
+
+    /// Which target an arrow key moves to, or `nil` to stay. Left unset, the nearest target in that
+    /// direction is taken; that is also the rule while ⌘ is held, which skips the edges.
+    public var targetIdentifierForMove: ((_ direction: MoveDirection, _ current: TargetIdentifier) -&gt; TargetIdentifier?)?
+
+    /// Covers `window` until the user picks a target or gives up, and returns the pick.
+    public func selectTarget(in window: NSWindow) async -&gt; TargetIdentifier?
+
+    /// Ends a selection in progress with no target.
+    public func cancel()
+}
+
+extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
+    /// Lets the user pick a pane of `layout`, or a place for a new one.
+    public static func selectEditorPaneTarget(
+        in window: NSWindow,
+        layout: EditorLayout,
+        initialPaneIdentifier: EditorPaneIdentifier,
+        includesNewPanes: Bool = true,
+        paneLabel: String = "Open in Editor",
+        newPaneLabel: String = "Open in New Editor",
+        accessibilityTitle: String = "Choose where to open",
+        paneTitle: (EditorPaneIdentifier) -&gt; String,
+        paneView: (EditorPaneIdentifier) -&gt; NSView?
+    ) async -&gt; EditorPaneTarget?
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>区域计算</summary>
+    <div class="details-body">
+<pre><code>enum NavigationOverlayGeometry {
+    static let edgeThickness: CGFloat = 4
+    static let edgeHitOutset: CGFloat = 50
+    static let regionHitInset: CGFloat = 2
+
+    /// `area` for a region; a 4-point bar centered on the edge, 2 points longer at each end, otherwise.
+    static func highlightFrame(area: NSRect, shape: Shape) -&gt; NSRect
+    static func hitFrame(area: NSRect, shape: Shape) -&gt; NSRect
+    /// Edges before regions, so an edge wins where its band overlaps a region.
+    static func hitTestOrder(_ targets: [Shape]) -&gt; [Int]
+    /// Among the targets whose far side lies further in `direction`, the one whose facing edge's
+    /// midpoint is closest to the midpoint of the current target's edge.
+    static func nearest(_ direction: MoveDirection, from current: NSRect, among candidates: [NSRect]) -&gt; Int?
+}</code></pre>
+      <p>坐标都在父窗口的 window 坐标系，y 向上。一个目标的区域，是它每个视图的 <code>safeAreaRect ∩ visibleRect</code> 换到窗口坐标后的并集。每次高亮变化、父窗口尺寸变化时重算，不缓存。</p>
+    </div>
+  </details>
+  <details>
+    <summary>会话的取消路径与测试约束</summary>
+    <div class="details-body">
+      <p>每一条都走同一个 <code>finish(with:)</code>，它只在第一次调用时恢复 continuation。</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>触发</th><th>来源</th></tr></thead>
+        <tbody>
+          <tr><td>Esc、<code>cancel()</code>、同窗口开了新浮层</td><td>会话自己</td></tr>
+          <tr><td>App 失活</td><td><code>NSApplication.didResignActiveNotification</code></td></tr>
+          <tr><td>菜单开始跟踪</td><td><code>NSMenu.didBeginTrackingNotification</code></td></tr>
+          <tr><td>别的窗口成为 key</td><td><code>NSWindow.didBecomeKeyNotification</code></td></tr>
+          <tr><td>父窗口关闭或最小化</td><td><code>NSWindow.willCloseNotification</code>、<code>didMiniaturizeNotification</code></td></tr>
+          <tr><td>调用方 <code>Task</code> 取消</td><td><code>withTaskCancellationHandler</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>macOS 27.2 上，<code>swift test</code> 的进程一旦处理窗口事件就会被系统以退出码 0 结束，所以测试不投递真实鼠标键盘事件，直接调会话的内部方法（<code>move(_:skippingEdges:)</code>、<code>highlightTarget(at:)</code>、<code>press()</code>、<code>release(at:)</code>、<code>confirm()</code>），并检查输出里有汇总行。</p>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <p>地址都属于 IDEKit.framework，Xcode 27.2（27B52，UUID <code>443917F3-EEF8-3ED5-AB2F-30D51C54231C</code>），用 <code>swift-disassembler</code> 读 <code>/Applications/Xcode-27.2.0.app</code> 里的同一份二进制。</p>
+  <details>
+    <summary>Xcode 的浮层怎么工作</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>两个入口用同一个浮层</strong>：打开目标设为「询问」时（<code>_doOpenIn_Ask_…</code> 0x14A0C8，分栏加插入位置）；⌘J「Move focus to editor」（<code>moveFocusToEditor:</code> 0x3C152C，只列分栏，提示文字为空）。</li>
+        <li><strong>浮层是一个透明的子窗口</strong>：四边各比父窗口大 10 pt（0x8350EC）；接收鼠标移动，能成为 key window；淡入 0.2 s（0x83F2A8）。父窗口移动或缩放时跟着调整，自己的 frame 被别人改动就取消（0x83F464）。</li>
+        <li><strong>分栏</strong>取视图的安全区与可见区之交（0x83AA84），命中区再向内缩 2 pt（0x83AC64）。</li>
+        <li><strong>插入位置</strong>是贴着某条边的 4 pt 粗条，沿边两端各长出 2 pt（0x839D94），命中区向两侧各扩 50 pt（0x839FC0）；排在分栏前面（0x8352C0），所以重叠带里插入位置优先。</li>
+        <li><strong>给哪些目标</strong>（0x1499A8）：根分栏给分栏本身、右边、下边；子分栏组里的分栏给分栏本身和沿子组方向的那条边；每个子分栏组再加一条沿根方向的边。</li>
+        <li><strong>方向键按分栏结构走，不按几何</strong>（0x837360、0x837AE4、0x838CB8）。按住 ⌘ 时跳过插入位置，改用几何规则：取该方向上更远的目标里，离当前那条边中点最近的一个（0x83EAC4、0x84497C、0x8447BC）。</li>
+        <li><strong>按键</strong>（0x83D108）：方向键与 <code>h</code> <code>j</code> <code>k</code> <code>l</code> 移动，Return / Enter 确认，Esc 取消，其余快捷键一律吃掉（只放行新建窗口、新建标签、切换标签五个菜单动作，0x840E2C）。</li>
+        <li><strong>会取消浮层的事</strong>：App 失去活跃、任何菜单开始跟踪、别的窗口成为 key（0x834548、0x83B3D8）。</li>
+        <li><strong>样式</strong>：分栏高亮是强调色填充 25%（按下时 35%）、2 pt 强调色边框、圆角 5；插入条是强调色、圆角 2，两端各一个直径 8 pt 的圆点，外圈 1 pt 对比描边（浅色下白、深色下黑），分栏高亮没有对比描边；提示文字是强调色胶囊，圆角 5，13 pt medium 白字，内边距左右各 12、上下各 6，超出浮层时推回来（0x83C620）；高亮移动 0.15 s，按下闪动 0.025 s。</li>
+        <li><strong>提示文字</strong>（0x14A74C）：分栏是 "Open in Editor"，插入位置是 "Open in New Editor"。</li>
+        <li><strong>无障碍</strong>：窗口标题说明意图，里面放一个按钮元素，标题随高亮更新并发出 title changed 通知，按下等于确认。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>查证后推翻的假设</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>「按住 ⌘ / ⌥ 能改成在新窗口、新标签打开」在 27.2 里是死代码。</strong>开关 <code>allowAlternateSelectionTypes</code> 除了构造时写 <code>false</code>，整个镜像里没有第二处写入。所以不移植。</li>
+        <li><strong>App 失去活跃时 Xcode 不回报取消</strong>：关闭浮层的那条路径没有调用 <code>selectionHandler</code>（0x836428）。照抄会让等结果的一方永远等下去，本提案改成恰好回报一次。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>IDEKit 已有的部分</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>EditorLayout</code> 就是照 Xcode 的两层分栏规则写的，<code>insert(_:placed:relativeTo:)</code> 覆盖了浮层的全部插入结果，包括「插在整个子分栏组之后」和「只有一个分栏时改变根方向」。</li>
+        <li>缺的是：列出目标、方向键规则、相对任意分栏打开条目。</li>
+        <li>使用方：Machina 刚接入 IDEKit 0.1.0，还没有编辑区代码；RuntimeViewer 的 <code>next</code> 分支仍用自己的一份 <code>EditorLayout</code>。没有需要迁就的旧调用。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增。<code>EditorOpenDestination</code> 不加 case，已有的穷举 <code>switch</code> 不受影响。</li>
+    <li><strong>下游</strong>：本仓库的 <code>IDEKitCore</code>、<code>IDEKit</code>；<code>Machina</code> 建编辑区时直接使用；<code>RuntimeViewer</code> 换用 IDEKit 的编辑区之后可用。</li>
+    <li><strong>release note</strong>：新增分栏选择浮层 <code>NavigationOverlay</code>，以及 <code>EditorArea.open(_:at:)</code>。</li>
+    <li><strong>示例 App 的构建限制</strong>：它按本地包的目录名找 IDEKit，只能从名为 <code>IDEKit</code> 的检出里构建；从 <code>.worktrees/IDEKit-&lt;用途&gt;</code> 构建时，先把工作树复制到名为 <code>IDEKit</code> 的临时目录（<code>UIFoundation</code> 的示例工程实测过同样的限制）。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>界面验收都用示例 App：带启动参数在后台打开，直接落到要看的状态，再截图，不点击、不输入。证据在实现时填进原文。</p>
+  <ol>
+    <li><strong>目标模型与方向键规则</strong>（依赖：无）
+      <ul>
+        <li>行为：一个分栏给出自己、右边、下边三个目标；左右两栏给出六个目标；子分栏组里的分栏只有一条边，整组另有一条边；不含新分栏时只列分栏；整组的边跨越组内全部分栏；方向键规则表的每一行各有一个用例；从每个目标出发按任意方向，结果要么是 <code>nil</code>、要么在目标清单里</li>
+        <li>验收：<code>queued-build swift test --filter EditorPaneTargetTests</code> → 退出码 0，输出以汇总行结尾（只有单元测试）</li>
+      </ul>
+    </li>
+    <li><strong>打开到目标</strong>（依赖：步骤 1）
+      <ul>
+        <li>行为：打开到已有分栏时记入它的当前标签并取得焦点；打开到新分栏时插入位置与目标的边一致，新分栏的历史里只有这一条；只有一个分栏、选下边时根方向变成上下；选整组的边时插在整组之后；分栏已不存在时返回 <code>nil</code> 且状态不变；<code>addPane(placed:)</code> 的行为不变</li>
+        <li>验收：<code>queued-build swift test --filter IDEKitCoreTests</code> → 退出码 0，原有编辑区用例全部保留且通过（只有单元测试）</li>
+      </ul>
+    </li>
+    <li><strong>目标与几何</strong>（依赖：步骤 1）
+      <ul>
+        <li>行为：分栏的命中区向内缩 2 pt；右边与下边的插入条贴着边、粗 4 pt；插入条命中区两侧各 50 pt；重叠带里边优先于分栏；几何规则取同方向最近的目标；几何规则在没有更远目标时返回 <code>nil</code></li>
+        <li>验收：<code>queued-build swift test --filter NavigationOverlayTests</code> → 退出码 0（只有单元测试）</li>
+      </ul>
+    </li>
+    <li><strong>示例 App 骨架</strong>（依赖：无）
+      <ul>
+        <li>行为：打开后左侧是演示列表、右侧是所选演示页；启动参数能直接进某一页；浮层演示页显示左一右二三个分栏；包的两种 trait 配置构建不受影响</li>
+        <li>验收：<code>swift-xcode-build build --project Examples/IDEKitExample/IDEKitExample.xcodeproj --scheme IDEKitExample</code> → 成功；带 <code>-IDEKitExampleDemo navigationOverlay</code> 启动后截图 → 看到三个分栏</li>
+      </ul>
+    </li>
+    <li><strong>窗口与高亮</strong>（依赖：步骤 3、4）
+      <ul>
+        <li>行为：浮层盖住父窗口并随它缩放；浮层能成为 key 而父窗口仍是 main；插入条两端有圆点和对比描边，分栏高亮没有；提示文字为空时不显示胶囊；提示胶囊超出浮层时推回来；减弱动态效果时没有移动动画；VoiceOver 标题随高亮更新</li>
+        <li>验收：示例 App 带 <code>-IDEKitExampleState region</code> 与 <code>edge</code> 各启动一次并截图，浅色、深色各一遍 → 高亮、插入条、圆点、胶囊与「界面原型图」一致，插入条的描边在深色下为黑、浅色下为白</li>
+      </ul>
+    </li>
+    <li><strong>选择的完整流程</strong>（依赖：步骤 5）
+      <ul>
+        <li>行为：Return 返回当前高亮；Esc 返回 <code>nil</code>；<code>hjkl</code> 与方向键等价；按住 ⌘ 跳过插入位置；在同一目标上松开鼠标才算选中；取消路径表的每一行都返回 <code>nil</code>；同一窗口再开一个时前一个返回 <code>nil</code>；结束后父窗口重新成为 key、first responder 不变；结果只回报一次</li>
+        <li>验收：<code>queued-build swift test --filter NavigationOverlayTests</code> 在两种 trait 配置下各跑一次 → 退出码 0、零警告、有汇总行</li>
+      </ul>
+    </li>
+    <li><strong>编辑区入口与文档</strong>（依赖：步骤 2、6）
+      <ul>
+        <li>行为：便捷入口列出的目标与 <code>EditorLayout.paneTargets</code> 一致；取不到视图的分栏不出现在浮层里；浮层开着时分栏视图被移出窗口，它不再可选</li>
+        <li>验收：指南里的示例代码与演示页用的是同一段调用，示例 App 构建成功</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">检查点 C1：在三个分栏里挑任意位置打开条目（依赖：步骤 1–7）</p>
+    <p>要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变。</p>
+  </div>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>一次覆盖多个窗口</strong>：等 Machina 定下「一个程序数据库、多个窗口」的窗口模型再做。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>9 条，最近一条：方向枚举叫 MoveDirection</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-22</td><td>Created as Draft</td><td>盘点 Xcode 27.2 可移植的 IDE 组件时选中，用户同意移植并要求先写提案</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>不给 <code>EditorOpenDestination</code> 加 case，另立 <code>EditorPaneTarget</code></td><td>前者相对焦点分栏描述意图，后者指名道姓；加 case 会破坏穷举 <code>switch</code></td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>不移植 ⌘ / ⌥ 的替代打开方式</td><td>27.2 里开关从未打开，是死代码</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>浮层用子窗口，不用盖在 <code>contentView</code> 上的视图</td><td>视图盖不住工具栏，还会改动父窗口的 first responder</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>结果用 <code>async</code> 返回值，不用回调</td><td>取消路径有六条，返回值能保证恰好一次；Xcode 的回调在 App 失活时就漏报</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>首版只覆盖一个窗口</td><td>IDEKit 没有多窗口工作区的概念</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>可选工序：用了带验收，没用独立方案对比、做小实验</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>新增示例 App</td><td>用户决定；IDEKit 原来没有能打开看效果的地方，画廊提案共用它</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>方向枚举叫 <code>MoveDirection</code>，不带 Editor</td><td>浮层本身不认识编辑器，画廊的键盘移动也用它</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

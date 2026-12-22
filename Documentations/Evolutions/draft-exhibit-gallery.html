@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 代码片段画廊</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 代码片段画廊</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-exhibit-gallery.md</code></dd></div>
+    <div><dt>关联提案</dt><dd><a href="0001-initial-idekit-package.html">0001</a> · <a href="draft-navigation-overlay.html">分栏选择浮层</a></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>新增一个可滚动的页面，竖排多张可折叠的卡片，每张卡片一个标题栏加一段由宿主提供的内容。Machina 用它把一个函数的全部引用处排在一页里，每张卡片放一段代码，不必逐条点开再返回。</p>
+  <p>卡片可以选中、用键盘移动和折叠；读到长卡片中段时，它的标题浮在页面顶部。IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控制器。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>看引用要来回切换。</strong>列出引用的现有做法是一张列表加一个编辑区（RuntimeViewer <code>next</code> 分支的 <code>InspectorReferencesViewController</code>、<code>FindViewController</code>）。每看一处就换掉编辑区的内容，看下一处要回列表再点，前一处的上下文随即消失。逆向时常要同时对照十几处调用的参数准备过程，这种切换最费时间。</li>
+    <li><strong>IDEKit 没有能放多段内容的容器。</strong>现有的只有分栏（<code>EditorSplitView</code>，同屏三四个就到头）和导航器标签页。</li>
+    <li><strong>SourceEditor 仓库里已有卡片内部要用的那一半。</strong><code>GalleryExhibitCollapsedLinesController</code> 负责「只显示引用附近几行、其余折叠」，缺的正是把多张卡片排起来的外层。</li>
+  </ul>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <p>一个视图控制器 <code>ExhibitGalleryViewController</code>，加一个描述卡片的值类型 <code>Exhibit</code>。</p>
+  <ul>
+    <li><strong>给数据</strong>：宿主把 <code>exhibits</code> 设成一组 <code>Exhibit</code>，每个带标识、标题、副标题、图标、标题栏控件，以及一个建内容控制器的闭包。再次设置时按标识比较：新的插入、没了的移除、顺序照新的排；标识没变的卡片保留内容与展开状态，只刷新标题栏；要重建某张的内容，调 <code>reloadContent(of:)</code>。</li>
+    <li><strong>内容</strong>：卡片第一次变得可见且展开时才调闭包；折叠就拆掉。视口外最多保留 5 张已建好的内容，持有键盘焦点的那张永远不拆。</li>
+    <li><strong>高度</strong>：内容控制器设自己的 <code>preferredContentSize</code>，画廊跟着变。没报之前用 <code>estimatedContentHeight</code>；拆掉后记住上次的高度，重建时不跳。</li>
+    <li><strong>长内容</strong>：整高放进卡片。需要自己决定排哪一段的内容（例如 SourceEditor），遵循一个可选协议即可在可见区变化时得到通知。</li>
+    <li><strong>滚动位置稳定</strong>：折叠或展开时，被点的标题栏留在原地；完全在视口上方的卡片高度变了，看到的内容不动；<code>scrollToExhibit</code> 设的目标在高度陆续更新时继续满足，用户一滚动就作废。</li>
+    <li><strong>浮动标题</strong>：规则与 Xcode 一致，底色不透明。</li>
+    <li><strong>选中与键盘</strong>：单选、⌘ 点选、⇧ 范围选，键盘规则与 Xcode 一致。内容得到焦点时，选中它所在的卡片。</li>
+    <li><strong>打开</strong>：双击标题栏或按 Return 触发 <code>onActivateExhibit</code>，由宿主决定（Machina 是跳到那处引用）。Xcode 只有双击，Return 是这里加的，免得键盘用户打不开。</li>
+    <li><strong>无障碍</strong>：画廊是列表，每张卡片是带标题的组，折叠按钮读出「展开 / 折叠」和卡片标题。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>跳转栏、底栏条目、预览、文档位置、编辑器状态保存</strong>：Xcode 专属，要什么由宿主接。</li>
+    <li><strong>卡片里折叠掉的行怎么显示</strong>：SourceEditor 仓库的 <code>GalleryExhibitCollapsedLinesController</code> 已经负责。</li>
+    <li><strong>重排与增删动画</strong>：引用列表很少重排，首版直接到位。</li>
+    <li><strong>折叠动画</strong>：Xcode 也没有。</li>
+    <li><strong>没有标题栏的自定义卡片、整页的顶部视图</strong>：宿主可以在画廊外面放。</li>
+    <li><strong>视图复用池</strong>：Xcode 只复用折叠的卡片，它们本来就轻，收益小。</li>
+    <li><strong>保存展开与选中状态</strong>：宿主能读到这些状态，要不要存由它定。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>宿主或系统已有</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 370" role="img" aria-label="Module structure">
+    <rect class="group" x="10" y="10" width="360" height="260" rx="10"/>
+    <text class="group-label" x="22" y="30">IDEKitCore / Gallery (package, no AppKit)</text>
+    <rect class="box-added" x="25" y="44" width="330" height="62" rx="6"/><text x="35" y="62">ExhibitGalleryLayout, …Metrics</text><text class="caption" x="35" y="79">frames, visible range, floating header,</text><text class="caption" x="35" y="95">scroll distance</text>
+    <rect class="box-added" x="25" y="118" width="330" height="60" rx="6"/><text x="35" y="136">ExhibitGalleryExpansion&lt;ID&gt;</text><text class="caption" x="35" y="153">explicit, then expand-all override,</text><text class="caption" x="35" y="169">then default</text>
+    <rect class="box-added" x="25" y="190" width="330" height="60" rx="6"/><text x="35" y="208">ExhibitGallerySelection&lt;ID&gt;</text><text class="caption" x="35" y="225">click, command-click, shift-click,</text><text class="caption" x="35" y="241">arrow keys</text>
+
+    <rect class="group" x="400" y="10" width="590" height="260" rx="10"/>
+    <text class="group-label" x="412" y="30">IDEKit / Gallery</text>
+    <rect class="box-added" x="415" y="44" width="330" height="62" rx="6"/><text x="425" y="62">ExhibitGalleryViewController&lt;ID&gt;</text><text class="caption" x="425" y="79">public; owns state, content life cycle,</text><text class="caption" x="425" y="95">scroll target, focus tracking</text>
+    <rect class="box-added" x="765" y="44" width="210" height="62" rx="6"/><text x="775" y="62">Exhibit&lt;ID&gt;</text><text class="caption" x="775" y="79">public value: title, icon,</text><text class="caption" x="775" y="95">makeContentViewController</text>
+    <rect class="box-added" x="415" y="130" width="330" height="44" rx="6"/><text x="425" y="148">ExhibitGalleryDocumentView</text><text class="caption" x="425" y="165">layout() and events, forwards to the controller</text>
+    <rect class="box-added" x="415" y="205" width="155" height="44" rx="6"/><text x="425" y="223">ExhibitCardView</text><text class="caption" x="425" y="240">one per built card</text>
+    <rect class="box-added" x="590" y="205" width="155" height="44" rx="6"/><text x="600" y="223">ExhibitHeaderView</text><text class="caption" x="600" y="240">in card, and floating</text>
+    <rect class="box-added" x="765" y="130" width="210" height="60" rx="6"/><text x="775" y="148">ExhibitVisibleRect</text><text x="775" y="164">Observing</text><text class="caption" x="775" y="181">optional for the content</text>
+
+    <rect class="box-kept" x="620" y="300" width="355" height="50" rx="6"/><text x="630" y="320">Host content : NSViewController</text><text class="caption" x="630" y="338">sets preferredContentSize</text>
+
+    <path class="arrow" d="M 415 75 L 355 75"/>
+    <path class="arrow" d="M 415 88 L 355 146"/>
+    <path class="arrow" d="M 415 98 L 355 216"/>
+    <path class="arrow" d="M 745 75 L 765 75"/>
+    <path class="arrow" d="M 580 106 L 580 130"/>
+    <path class="arrow" d="M 492 174 L 492 205"/>
+    <path class="arrow" d="M 570 227 L 590 227"/>
+    <path class="arrow arrow-weak" d="M 870 300 L 870 190"/>
+    <path class="arrow" d="M 492 249 L 492 325 L 620 325"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：计算与状态在核心层，视图控制器负责把内容放进卡片。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 330" role="img" aria-label="Layout pass">
+    <rect class="box-kept" x="10" y="20" width="230" height="44" rx="6"/><text x="20" y="38">content</text><text class="caption" x="20" y="55">sets preferredContentSize</text>
+    <rect class="box-added" x="290" y="20" width="300" height="44" rx="6"/><text x="300" y="38">preferredContentSizeDidChange(for:)</text><text class="caption" x="300" y="55">new height for this card</text>
+    <rect class="box-kept" x="640" y="20" width="350" height="44" rx="6"/><text x="650" y="38">height already reported in this pass</text><text class="caption" x="650" y="55">ignored, the previous height stays</text>
+    <rect class="group" x="10" y="95" width="980" height="225" rx="10"/>
+    <text class="group-label" x="22" y="305">documentView.layout(), at most two passes</text>
+    <rect class="box-added" x="25" y="130" width="210" height="60" rx="6"/><text x="35" y="150">1 compute frames</text><text class="caption" x="35" y="168">ExhibitGalleryLayout</text>
+    <rect class="box-added" x="265" y="130" width="230" height="60" rx="6"/><text x="275" y="150">2 fix the scroll position</text><text class="caption" x="275" y="168">target, clicked header,</text><text class="caption" x="275" y="183">or card at viewport top</text>
+    <rect class="box-added" x="525" y="130" width="210" height="60" rx="6"/><text x="535" y="150">3 build, drop, place</text><text class="caption" x="535" y="168">visible cards, 5 nearest,</text><text class="caption" x="535" y="183">focused card, floating header</text>
+    <rect class="box-added" x="765" y="130" width="210" height="60" rx="6"/><text x="775" y="150">4 content lays out</text><text class="caption" x="775" y="168">heights may change</text>
+    <rect class="box-added" x="525" y="250" width="450" height="50" rx="6"/><text x="535" y="270">5 report changed visible rects</text><text class="caption" x="535" y="288">to ExhibitVisibleRectObserving content</text>
+    <path class="arrow" d="M 240 42 L 290 42"/>
+    <path class="arrow arrow-weak" d="M 590 42 L 640 42"/>
+    <path class="arrow" d="M 440 64 L 440 80 L 130 80 L 130 130"/>
+    <path class="arrow" d="M 235 160 L 265 160"/>
+    <path class="arrow" d="M 495 160 L 525 160"/>
+    <path class="arrow" d="M 735 160 L 765 160"/>
+    <path class="arrow" d="M 870 190 L 870 250"/>
+    <path class="arrow arrow-weak" d="M 800 190 L 800 220 L 130 220 L 130 190"/>
+    <text class="caption" x="380" y="238">height changed: once more</text>
+  </svg>
+  </div>
+  <p class="figure-caption">内容报高度，到画面更新，在同一次布局里完成。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>宿主提供的内容</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="Gallery wireframe">
+    <rect class="group" x="10" y="10" width="980" height="450" rx="10"/>
+    <text class="group-label" x="22" y="30">ExhibitGalleryViewController : NSLayerBackedViewController, NSScrollView (vertical scroller only)</text>
+    <rect class="box-added" x="30" y="44" width="940" height="36" rx="4"/><text x="45" y="67">▾  sub_100004A10   3 references</text><text class="caption" x="520" y="67">ExhibitHeaderView, floating, opaque</text><text class="caption" x="880" y="67">[controls]</text>
+    <path class="box-added" d="M 30 80 L 970 80 L 970 172 Q 970 190 952 190 L 48 190 Q 30 190 30 172 Z"/>
+    <rect class="box-kept" x="42" y="86" width="916" height="94" rx="10"/><text x="55" y="110">content (NSViewController.view)</text><text class="caption" x="55" y="128">corner 13, inset 9; scrolled halfway, so the header floats</text>
+    <text class="caption" x="470" y="207">14 pt</text>
+    <rect class="box-added" x="24" y="216" width="952" height="148" rx="20"/>
+    <rect class="box-added" x="30" y="222" width="940" height="136" rx="16"/><text x="45" y="245">▾  sub_100005B20   1 reference</text><text class="caption" x="520" y="245">ExhibitCardView, selected: ring 2 pt outside</text><text class="caption" x="880" y="245">[controls]</text>
+    <rect class="box-kept" x="42" y="258" width="916" height="90" rx="10"/><text x="55" y="282">content</text>
+    <rect class="box-added" x="30" y="382" width="940" height="36" rx="16"/><text x="45" y="405">▸  sub_100007C30   2 references</text><text class="caption" x="520" y="405">ExhibitCardView, collapsed: 36 pt</text><text class="caption" x="880" y="405">[controls]</text>
+  </svg>
+  </div>
+  <p class="figure-caption">第一张滚过一半，标题浮在顶部；第二张选中；第三张折叠。空状态只有背景，要提示时宿主设 <code>contentUnavailableConfiguration</code>。</p>
+  <div class="tree">
+  <ul>
+    <li><span class="node node-added">ExhibitGalleryViewController <span class="type">: NSLayerBackedViewController</span></span>
+      <ul>
+        <li><span class="node node-added">NSScrollView</span>
+          <ul>
+            <li><span class="node node-added">ExhibitGalleryDocumentView <span class="type">: LayerBackedView</span></span><span class="note">翻转，可成为 first responder；无障碍 role .list</span>
+              <ul>
+                <li><span class="node node-added">ExhibitCardView <span class="type">: LayerBackedView</span></span><span class="note">每张可见卡片一个，自己不设圆角</span>
+                  <ul>
+                    <li><span class="node node-added">platterView <span class="type">: LayerBackedView</span></span><span class="note">圆角 18；卡片的无障碍 role .group，标题取 Exhibit.title</span></li>
+                    <li><span class="node node-added">selectionRingLayer <span class="type">: CALayer</span></span><span class="note">仅选中时，在卡片外 2 pt</span></li>
+                    <li><span class="node node-added">ExhibitHeaderView <span class="type">: LayerBackedView</span></span>
+                      <ul>
+                        <li><span class="node node-added">disclosureButton <span class="type">: NSButton</span></span><span class="note">折叠这一张；按住 ⌘ 作用于全部</span></li>
+                        <li><span class="node node-added">iconView <span class="type">: NSImageView</span></span><span class="note">Exhibit.icon</span></li>
+                        <li><span class="node node-added">titleLabel <span class="type">: NSTextField</span></span><span class="note">Exhibit.title</span></li>
+                        <li><span class="node node-added">subtitleLabel <span class="type">: NSTextField</span></span><span class="note">Exhibit.subtitle</span></li>
+                        <li><span class="node node-added">controlsStackView <span class="type">: NSStackView</span></span><span class="note">Exhibit.makeHeaderControls()</span></li>
+                      </ul>
+                    </li>
+                    <li><span class="node node-added">contentContainerView <span class="type">: LayerBackedView</span></span><span class="note">仅展开时，圆角 13，裁剪</span>
+                      <ul>
+                        <li><span class="node">content view</span><span class="note">Exhibit.makeContentViewController() 给的子控制器</span></li>
+                      </ul>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+            <li><span class="node node-added">ExhibitHeaderView（浮动）</span><span class="note">与所属卡片同一份数据</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/IDEKitCore/Gallery/ExhibitGalleryLayout.swift</code> · <code>ExhibitGalleryMetrics</code>、<code>ExhibitGalleryLayout</code></td><td><span class="tag tag-added">新增</span></td><td>尺寸常量；卡片位置、文档高度、可见范围、浮动标题、滚动偏移</td><td>纯计算，不开窗口就能测；<code>package</code> 可见</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKitCore/Gallery/ExhibitGalleryExpansion.swift</code></td><td><span class="tag tag-added">新增</span></td><td>三层展开状态</td><td>同上</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKitCore/Gallery/ExhibitGallerySelection.swift</code></td><td><span class="tag tag-added">新增</span></td><td>单选、点选、范围选、键盘移动</td><td>同上</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKit/Gallery/Exhibit.swift</code> · <code>Exhibit</code>、<code>ExhibitVisibleRectObserving</code>、<code>ExhibitScrollPlacement</code></td><td><span class="tag tag-added">新增</span></td><td>公开的输入类型、可选协议与滚动位置</td><td>宿主的接入面</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/IDEKit/Gallery/ExhibitHeaderView.swift</code></td><td><span class="tag tag-added">新增</span></td><td>折叠按钮、图标、标题、副标题、控件组</td><td>卡片内与浮动共用一个类</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/IDEKit/Gallery/ExhibitCardView.swift</code></td><td><span class="tag tag-added">新增</span></td><td>底板、内容容器、选中环</td><td>一张卡片</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift</code></td><td><span class="tag tag-added">新增</span></td><td>翻转的文档视图；<code>layout()</code> 转给控制器；键盘与鼠标入口；无障碍列表</td><td>承载布局与事件</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift</code></td><td><span class="tag tag-added">新增</span></td><td>公开的控制器：差量、内容生命周期、两趟布局、滚动目标、焦点跟踪</td><td>主体</td><td class="numeric">3–6</td></tr>
+      <tr><td><code>Tests/IDEKitCoreTests/ExhibitGalleryLayoutTests.swift</code>、<code>ExhibitGalleryStateTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>布局、滚动、展开、选中的规则</td><td>核心规则</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/IDEKitTests/ExhibitGalleryTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>差量、内容生命周期、高度上报、浮动标题、键盘</td><td>视图行为</td><td class="numeric">2–6</td></tr>
+      <tr><td><code>Examples/IDEKitExample/IDEKitExample/Demos/ExhibitGalleryDemoViewController.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一页文本卡片，含一张五千行的</td><td>演示与验收</td><td class="numeric">4、6</td></tr>
+      <tr><td><code>Documentations/Guides/ExhibitGallery.md</code></td><td><span class="tag tag-added">新增</span></td><td>使用指南，含「内容怎么报高度」「内容怎么只排可见部分」</td><td>宿主怎么接</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/Internal/AppKitRegressionContracts.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加「画廊布局」一节：两趟布局与循环保护、滚动锚定</td><td>看着能简化、其实不能</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/README.md</code>、<code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记指南与提案</td><td>索引</td><td class="numeric">6</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>调用点</summary>
+    <div class="details-body">
+<pre><code>let gallery = ExhibitGalleryViewController&lt;ReferenceIdentifier&gt;()
+gallery.exhibits = references.map { reference in
+    Exhibit(id: reference.id, title: reference.functionName, subtitle: reference.address) {
+        SnippetViewController(reference: reference)     // sets preferredContentSize
+    }
+}
+gallery.onActivateExhibit = { router.open($0) }</code></pre>
+      <p>重复的标识是调用方的错误：调试构建 <code>assertionFailure</code>，发布构建保留第一个。</p>
+    </div>
+  </details>
+  <details>
+    <summary>公开接口</summary>
+    <div class="details-body">
+<pre><code>/// One card of an `ExhibitGalleryViewController`: a header, and content made when it is first shown.
+public struct Exhibit&lt;Identifier: Hashable&gt;: Identifiable {
+    public typealias ID = Identifier
+
+    public let id: ID
+    public var title: String
+    public var subtitle: String
+    public var icon: NSImage?
+    public var toolTip: String?
+
+    /// Whether the card starts expanded; what the user does to it afterwards wins.
+    public var isInitiallyExpanded: Bool
+
+    /// The content's height until the content sets its `preferredContentSize`.
+    public var estimatedContentHeight: CGFloat
+
+    /// Controls at the trailing end of the header, made once per header view.
+    public var makeHeaderControls: @MainActor () -&gt; [NSView]
+
+    /// The card's content, made when the card first shows expanded and again after it was dropped.
+    /// It reports its height through `preferredContentSize`.
+    public var makeContentViewController: @MainActor () -&gt; NSViewController
+
+    public init(
+        id: ID,
+        title: String,
+        subtitle: String = "",
+        icon: NSImage? = nil,
+        toolTip: String? = nil,
+        isInitiallyExpanded: Bool = true,
+        estimatedContentHeight: CGFloat = 400,
+        makeHeaderControls: @escaping @MainActor () -&gt; [NSView] = { [] },
+        makeContentViewController: @escaping @MainActor () -&gt; NSViewController
+    )
+}
+
+/// Adopted by content that lays out only what is on screen and cannot tell from `visibleRect` itself.
+@MainActor
+public protocol ExhibitVisibleRectObserving: NSViewController {
+    /// The part of the content on screen changed, in the content view's coordinates. Empty when none is.
+    func exhibitVisibleRectDidChange(_ visibleRect: NSRect)
+}
+
+public enum ExhibitScrollPlacement: Hashable, Sendable {
+    /// The shortest way that shows it; nothing when it is already on screen.
+    case minimal
+    /// To the middle of the page, unless it is already on screen.
+    case centeredIfNeeded
+    /// To the middle of the page.
+    case centered
+}
+
+/// A scrolling page of collapsible cards.
+@MainActor
+public final class ExhibitGalleryViewController&lt;ExhibitIdentifier: Hashable&gt;: NSLayerBackedViewController {
+    public init()
+
+    /// The cards from top to bottom, with unique identifiers. Cards whose identifier stays keep
+    /// their content, expansion and selection; their headers follow the new values.
+    public var exhibits: [Exhibit&lt;ExhibitIdentifier&gt;]
+
+    /// Drops the content of these cards and makes it again when it is next shown.
+    public func reloadContent(of identifiers: [ExhibitIdentifier])
+
+    public func contentViewController(for identifier: ExhibitIdentifier) -&gt; NSViewController?
+
+    // Expansion
+    public func isExpanded(_ identifier: ExhibitIdentifier) -&gt; Bool
+    public func setExpanded(_ isExpanded: Bool, for identifier: ExhibitIdentifier)
+    /// Applies to every card, those added later included, until one is changed on its own.
+    public func setAllExpanded(_ isExpanded: Bool)
+
+    // Selection, in page order
+    public var selectedExhibitIdentifiers: [ExhibitIdentifier]
+
+    // Scrolling
+    public func scrollToExhibit(_ identifier: ExhibitIdentifier, placement: ExhibitScrollPlacement = .minimal, animated: Bool = false)
+    /// `contentRect` is in the coordinates of the card's content view.
+    public func scrollToVisible(_ contentRect: NSRect, inExhibit identifier: ExhibitIdentifier, placement: ExhibitScrollPlacement = .minimal, animated: Bool = false)
+
+    // Appearance
+    public var backgroundColor: NSColor          // .textBackgroundColor
+    public var cardBackgroundColor: NSColor      // .quaternarySystemFill
+
+    // Events, called for changes the user makes
+    public var onSelectionChange: (([ExhibitIdentifier]) -&gt; Void)?
+    public var onExpansionChange: ((_ identifiers: [ExhibitIdentifier], _ isExpanded: Bool) -&gt; Void)?
+    /// Double-click on a header, or Return with one card selected.
+    public var onActivateExhibit: ((ExhibitIdentifier) -&gt; Void)?
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>布局计算</summary>
+    <div class="details-body">
+<pre><code>package struct ExhibitGalleryMetrics: Hashable, Sendable {
+    package var pageInsets = (top: 10.0, leading: 10.0, bottom: 14.0, trailing: 10.0)
+    package var cardSpacing: CGFloat = 14
+    package var headerHeight: CGFloat = 36
+    package var contentInset: CGFloat = 9
+    package var floatingHeaderTail: CGFloat = 20
+    package var minimumCardWidth: CGFloat = 20
+}
+
+package struct ExhibitGalleryLayout: Sendable {
+    package struct Item: Hashable, Sendable {
+        package var isExpanded: Bool
+        package var contentHeight: CGFloat
+    }
+
+    package init(items: [Item], pageWidth: CGFloat, metrics: ExhibitGalleryMetrics = .init())
+
+    package let cardFrames: [CGRect]
+    package let documentHeight: CGFloat
+
+    /// Binary search: cards are sorted by position.
+    package func indices(intersecting visibleRange: Range&lt;CGFloat&gt;) -&gt; Range&lt;Int&gt;
+
+    /// The expanded card the top of the viewport lies in, and its header's position below that top.
+    package func floatingHeader(viewportTop: CGFloat) -&gt; (index: Int, offset: CGFloat)?
+
+    /// How far the viewport moves to show `target`; 0 when `placement` asks for nothing.
+    package static func scrollDistance(
+        toShow target: Range&lt;CGFloat&gt;, in viewport: Range&lt;CGFloat&gt;, placement: ScrollPlacement
+    ) -&gt; CGFloat
+}</code></pre>
+      <ul>
+        <li>卡片高：折叠 <code>36</code>，展开 <code>36 + contentHeight + 9</code>；宽：<code>max(max(pageWidth, 60) − 10 − 10, 20)</code>。</li>
+        <li>浮动标题的 <code>offset = min(max(card.minY, card.maxY − 36 − 20) − viewportTop, 0)</code>，视口顶已扣除滚动视图的 <code>contentInsets.top</code>。</li>
+        <li><code>scrollDistance</code>：目标完全可见，或目标已盖满视口时为 0（<code>centered</code> 除外）；<code>minimal</code> 从下方进来时最多滚到目标顶对齐视口顶，从上方进来时最多滚到目标底对齐视口底；居中时对齐两者中点。结果再夹进可滚动范围。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>一次布局</summary>
+    <div class="details-body">
+      <ol>
+        <li>取标识、展开状态与已知高度，算 <code>ExhibitGalleryLayout</code>。</li>
+        <li>定滚动位置，三者取第一个成立的：有未作废的滚动目标 → 重新满足它；有折叠锚点（刚点过的标题栏）→ 让它回到点击时的视口相对位置；否则视口顶所在的卡片保持与视口顶的相对位置。</li>
+        <li>建可见卡片、拆远的、摆位置、摆浮动标题。</li>
+        <li>让内容布局。期间有高度更新就回到第 1 步，最多再来一次。</li>
+        <li>把变化了的可见区告诉遵循 <code>ExhibitVisibleRectObserving</code> 的内容。</li>
+      </ol>
+      <p>循环保护：同一次 <code>layout()</code> 里，某张卡片报出它本次已经报过的高度，就忽略这次更新，保留上一个高度。不写日志：IDEKit 限定只依赖 UIFoundation 与 AppKitPlus，这种情况写进使用指南，由测试守着。</p>
+      <p>滚动目标的作废：clip view 的原点变了，而这次变化不是布局自己造成的。</p>
+    </div>
+  </details>
+  <details>
+    <summary>展开与选中</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>ExhibitGalleryExpansion</code>：<code>setAllExpanded</code> 写覆盖值并清空单张状态；单独改一张且与覆盖值不同时，先把覆盖值写进每张卡片再撤掉覆盖，这样其余卡片不变，之后新增的卡片回到自己的默认值。</li>
+        <li><code>ExhibitGallerySelection</code>：保存选中集合与范围选的起点；消失的卡片自动移出选中。</li>
+        <li>圆角只设在 <code>platterView</code> 与 <code>contentContainerView</code> 上，不设在 <code>ExhibitCardView</code> 上：macOS 27.2 上设 <code>cornerRadius</code> 会同时打开 <code>clipsToBounds</code>（UIFoundation 的 <code>LayerBackground.md</code> 有记录），卡片自己设圆角会把外圈的选中环切掉。</li>
+        <li>选中环的颜色取决于画廊文档视图是不是 first responder、窗口是不是 key。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <p>地址除另外标明外都属于 IDEKit.framework，Xcode 27.2（27B52，UUID <code>443917F3-EEF8-3ED5-AB2F-30D51C54231C</code>），用 <code>swift-disassembler</code> 读 <code>/Applications/Xcode-27.2.0.app</code>。标「推测」的没有运行时证据。</p>
+  <details>
+    <summary>Xcode 的画廊怎么工作</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>结构</strong>：<code>IDEEditorGallery</code>（视图控制器）→ <code>EditorGalleryView</code>（滚动视图加自定义布局）→ <code>CollapsibleExhibitView</code>（一张卡片）。Xcode 自己把它用在提交查看器、查找结果、工作区改动、线程画廊和聊天里。</li>
+        <li><strong>卡片</strong>（0x687E1C、0x68BEC8、0x6A02DC）：标题栏高 36；内容四周留 9（顶部紧贴标题栏）；总高折叠时 36，展开时 36 + 内容高 + 9；底板圆角 18、内容圆角 13，都是 continuous 曲线；没有边框和阴影；折叠时内容整个拆掉，展开时重建。</li>
+        <li><strong>标题栏</strong>（0x68D624、0x68DA2C）：折叠按钮 x = 10；图标 18 × 18，距按钮 2；标题距图标 3；副标题距标题 10；右侧控件组距右缘 10、间距 4。放不下时默认先截副标题，标题至少留 40，副标题至少留 20。</li>
+        <li><strong>选中</strong>（0x6889E8）：画在卡片外 2 pt 的环，线宽 2、圆角 20。焦点在画廊本身且窗口是 key 时用 <code>selectedContentBackgroundColor</code>，否则用强调色、透明度 0.34。</li>
+        <li><strong>列表</strong>（0x69F9FC、0x69FEC0）：四周留白上 10、左右 10、下 14，卡片间距 14。只建可见卡片，视口外已建的按距离最多留 5 张（0x6A1A90）。</li>
+        <li><strong>浮动标题</strong>（0x6A9440）：视口顶落在一张展开的卡片里时出现，<code>y = min(max(卡片.minY, 卡片.maxY − 36 − 20), 0)</code>。也就是跟着自己卡片的底边走，不是被下一张推走。</li>
+        <li><strong>滚动</strong>（0x69E4E4、0x69E840）：滚动目标是持久状态，每次布局都重新满足，直到用户自己滚动。所以卡片高度陆续上报时，目标不会漂走。</li>
+        <li><strong>高度</strong>（0x695924）：由内容主动上报；同一轮里报出一个之前报过的高度，就当成布局循环，放弃这次更新。</li>
+        <li><strong>键盘</strong>（0x69A584）：↑↓ 移动，⌥↑↓ 到首尾，⇧ 扩选，←→ 折叠与展开选中的卡片，⌘←→ 全部折叠与展开。</li>
+        <li><strong>按住 ⌘ 点折叠按钮</strong>是全部展开或折叠（0x689764），不是 Option。</li>
+        <li><strong>折叠与展开没有动画</strong>；动画只出现在重载后顺序变化时。</li>
+        <li><strong>展开状态有三层</strong>（0x693EBC、0x694064）：单张的显式状态 → 「全部展开/折叠」的覆盖值 → 默认值。</li>
+        <li><strong>长内容整高铺开</strong>，由外层滚动。代码卡片关掉自己的竖滚动条，把布局用的可见区换成外层视口（IDESourceEditorGalleryExhibit 0x8D84、SourceEditor 0x11E2C），几千行也只排看得见的部分。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>不照抄的地方</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>差量只看标识</strong>：Xcode 的 <code>reloadData</code> 在标识顺序不变时直接返回，标题变了也不刷新（0x68F470）。本提案改成标题栏内容变了就刷新。</li>
+        <li><strong>底板配色</strong>来自 Xcode 编辑器主题的配方，离开主题没有意义，改用系统的 <code>quaternarySystemFill</code>（macOS 14 起可用，与 IDEKit 的最低版本一致），宿主可换。</li>
+        <li><strong>两趟布局依赖 <code>DVTStructuredLayoutKit</code></strong>，那是进程级的方法替换，搬不动，用自己的 <code>layout()</code> 实现。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>AppKit 已有的能力</summary>
+    <div class="details-body">
+      <ul>
+        <li>子视图控制器的 <code>preferredContentSize</code> 变化时，父控制器会收到 <code>preferredContentSizeDidChange(for:)</code>（<code>NSViewController.h:220</code>，macOS 10.10 起）。内容上报高度可以直接用它，不必另造协议。</li>
+        <li>推测：以 <code>visibleRect</code> 决定排版范围的系统视图（TextKit 2 的 <code>NSTextView</code>、<code>NSTableView</code>），去掉自带的滚动视图、整高放进卡片，就只排可见部分。落地步骤 4 用五千行文本验证；不成立时改走可见区回调，方案不变。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增。</li>
+    <li><strong>本仓库</strong>：<code>IDEKitCore</code>（<code>package</code> 类型）、<code>IDEKit</code>。</li>
+    <li><strong><code>Machina</code></strong>：引用页直接使用。</li>
+    <li><strong><code>SourceEditorExtensions</code></strong>：要把 SourceEditor 放进卡片，需要在那边写一个内容控制器：关掉自己的竖滚动、上报高度、遵循 <code>ExhibitVisibleRectObserving</code> 换掉布局可见区。这是那个仓库的另一份改动，不在本提案里。</li>
+    <li><strong>release note</strong>：新增代码片段画廊 <code>ExhibitGalleryViewController</code>。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>界面验收同浮层提案：示例 App 带启动参数在后台打开、直接落到要看的状态，再截图。证据在实现时填进原文。</p>
+  <ol>
+    <li><strong>布局与状态的纯计算</strong>（依赖：无）
+      <ul>
+        <li>行为：卡片高度与位置符合尺寸表；可见范围在首尾与间隙处正确；浮动标题在卡片底边离视口顶不到 56 pt 时跟着上移；视口顶在间隙或折叠卡片上时没有浮动标题；三种滚动位置在目标可见、偏上、偏下、比视口高时各有用例；全部折叠后单独展开一张，其余不变；⇧ 范围选从起点算；↑↓ 停在首尾；选中的卡片消失后移出选中</li>
+        <li>验收：<code>queued-build swift test --filter ExhibitGallery</code> → 退出码 0，有汇总行（只有单元测试）</li>
+      </ul>
+    </li>
+    <li><strong>卡片与标题栏</strong>（依赖：步骤 1）
+      <ul>
+        <li>行为：标题栏各项位置符合调研的尺寸；空间不够时先截副标题，标题至少 40；没有图标时标题左移；折叠时没有内容容器；选中环在卡片外 2 pt</li>
+        <li>验收：<code>queued-build swift test --filter ExhibitGalleryTests</code> → 退出码 0（只有单元测试）</li>
+      </ul>
+    </li>
+    <li><strong>列表与内容生命周期</strong>（依赖：步骤 2）
+      <ul>
+        <li>行为：不可见的卡片不建内容；滚远后最多保留 5 张；持有焦点的卡片不拆；标识不变时内容控制器是同一个实例、标题栏跟着更新；移除的卡片同时移出子控制器；重新展开时先用上次的高度；内容报高度后卡片在同一次布局里到位；来回报两个高度时布局会停下</li>
+        <li>验收：同上过滤条件，两种 trait 配置各跑一次 → 退出码 0、零警告</li>
+      </ul>
+    </li>
+    <li><strong>长内容</strong>（依赖：步骤 3，浮层提案的步骤 4）
+      <ul>
+        <li>行为：可见区变化时只通知遵循协议的内容；滚出视口时收到空矩形；可见区没变时不通知；五千行的 <code>NSTextView</code> 卡片只排可见部分</li>
+        <li>验收：示例 App 带 <code>-IDEKitExampleDemo exhibitGallery -IDEKitExampleState longContent</code> 启动，读它打印的已排版行数 → 远小于 5000；截图 → 内容完整显示</li>
+      </ul>
+    </li>
+    <li><strong>浮动标题与滚动</strong>（依赖：步骤 3）
+      <ul>
+        <li>行为：浮动时卡片自己的标题隐藏；浮动标题的折叠按钮能用，折叠后卡片顶对到视口顶；点折叠按钮时标题栏留在原地；上方卡片变高时看到的内容不动；<code>scrollToExhibit</code> 的目标在高度更新后仍满足；用户滚动后目标作废</li>
+        <li>验收：示例 App 以 <code>-IDEKitExampleState floatingHeader</code> 启动并截图，浅色、深色各一次 → 与「界面原型图」一致，浮动标题不透出下面的内容</li>
+      </ul>
+    </li>
+    <li><strong>选中、键盘、打开与文档</strong>（依赖：步骤 5）
+      <ul>
+        <li>行为：调研里键盘表的每一行各有一个用例；⌘ 点折叠按钮作用于全部卡片；内容得到焦点时选中所在卡片且环变淡；双击标题栏与 Return 都触发 <code>onActivateExhibit</code>；点标题栏里的控件不改变选中；VoiceOver 能读到卡片标题与折叠状态</li>
+        <li>验收：<code>queued-build swift test</code> 在两种 trait 配置下各跑一次 → 退出码 0、零警告、有汇总行</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">检查点 C1：在一页里看完全部片段（依赖：步骤 1–6）</p>
+    <p>要你看：示例 App 的画廊页里滚动、折叠、全部折叠、键盘移动各试一次，标题栏不跳、长卡片滚动不卡。</p>
+  </div>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>浮动标题下的模糊效果</strong>：Xcode 用私有的 scroll pocket。先用不透明底色，观感不够再在 <code>AppleInternal</code> trait 下加。</li>
+    <li><strong>长卡片的横向滚动条浮到视口底部</strong>：Xcode 有。引用片段通常只有几行，等 SourceEditor 接进来、确实有长卡片时再做。</li>
+    <li><strong>重排与增删动画</strong>：等有内容会流式增加的使用场景。</li>
+    <li><strong>拖动改变高度时钉住底边</strong>：SourceEditor 拖动折叠边界的上缘时需要，随它的接入一起做。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>6 条，最近一条：可选工序用了带验收</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-22</td><td>Created as Draft</td><td>盘点 Xcode 27.2 可移植的 IDE 组件时选中，Machina 要用它列出一个函数的全部引用处</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>自己排布卡片，不用 <code>NSCollectionView</code></td><td>组合布局有吸顶标题，但一张卡片可能高几万点、高度随时上报，集合视图的自适应高度难以保证同一帧到位</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>用一组值类型描述卡片，不照搬 Xcode 的数据源协议</td><td>Xcode 的协议有二十多个方法，且标识不变时不刷新标题</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>内容用视图控制器，高度走 <code>preferredContentSize</code></td><td>AppKit 已有父子通知，内容不必认识画廊</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>保留多选</td><td>键盘的批量折叠依赖它，规则都在纯计算层，代价小</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>可选工序：用了带验收，没用独立方案对比、做小实验</td><td>用户选择</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
