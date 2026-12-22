@@ -617,14 +617,14 @@ C1. **检查点：`IDEKitCore` 零外部依赖与纯 Swift 独立性验收** —
    - 验收：检查 `Package.swift` 中 `IDEKitCore` `dependencies` 为空且 `Sources/IDEKitCore` 无 `import AppKit` / `import RxSwift`；运行 `queued-build swift test --filter IDEKitCoreTests` → 退出码 0、0 警告
    - 证据：`Package.swift` 中 `IDEKitCore` 无任何依赖，`grep` 确认零禁用 `import`，全部 15 个 Core 测试 0 警告通过。
 
-4. **实现 `IDEKit` 工具栏标题、活动进度环与导航历史项** —— 改动地图第 14–16 行及对应测试
+4. **实现 `IDEKit` 工具栏标题、活动进度环与导航历史项** —— 改动地图第 14–16 行及对应测试（已完成）
    - 依赖：步骤 3
    - 行为：
      - `TitleToolbarItem` 长标题不把后续项挤进溢出菜单、不推偏居中项；开启 `prefersWholeText` 时按预期先挤出可溢出项并响应 `compressedMinSize`；悬停活动文本按 20 pt 阶梯单调展宽
      - `TitleActivityIndicatorView` 与 `CollapsibleProgressLayer` 正确切换文档图标、确定/不确定进度环与 99+ 计数，且非 key 窗口保持 `allowsGroupOpacity = false` 与 `trackLayer` 层级不变量
      - `NavigationHistoryToolbarItem` 保持非空 `target/action` 支持长按历史菜单，空菜单时不挂载 `NSMenu`
    - 验收：运行 `queued-build swift test --filter IDEKitTests.Title` 与 `NavigationHistoryToolbarItem` 测试 → 退出码 0，全部通过
-   - 证据：（实现时填）
+   - 证据：`swift test --filter IDEKitTests.TitleToolbarItemAndIndicatorTests` 退出码 0，0 警告，5 tests in 1 suite passed。
 
 5. **实现 `IDEKit` 活动胶囊与双样式工具栏选择器** —— 改动地图第 17 行及对应测试
    - 依赖：步骤 3

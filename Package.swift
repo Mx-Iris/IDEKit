@@ -78,13 +78,9 @@ let package = Package(
                 traits: uiFoundationTraits
             )
         ),
-        .resolvingLocal(
-            .package(path: "../AppKitPlus-Release"),
-            .package(path: "../../../AppKitPlus-Release"),
-            remote: .package(
-                url: "https://github.com/AppKitSupportProgram/AppKitPlus-Release",
-                from: "0.28.0"
-            )
+        .package(
+            url: "https://github.com/AppKitSupportProgram/AppKitPlus-Release",
+            from: "0.28.0"
         ),
     ],
     targets: [
