@@ -174,8 +174,9 @@ documentView.layout()                        at most two passes
 + ExhibitGalleryViewController : NSLayerBackedViewController
 +   NSScrollView
 +     ExhibitGalleryDocumentView : LayerBackedView   isFlipped, acceptsFirstResponder; accessibility role .list
-+       ExhibitCardView : LayerBackedView      one per visible card; no corner radius of its own
-+         platterView : LayerBackedView        corner 18; role of the card: .group, label: Exhibit.title
++       ExhibitCardView : LayerBackedView      one per visible card; no corner radius of its own;
++                                              role .group, label: Exhibit.title
++         platterView : LayerBackedView        corner 18, the card's background color
 +         selectionRingLayer : CALayer         selected only, 2 pt outside the card
 +         ExhibitHeaderView : LayerBackedView
 +           disclosureButton : NSButton        action: toggles the card; with ⌘, all cards
@@ -392,11 +393,11 @@ release note 写一句：新增代码片段画廊 `ExhibitGalleryViewController`
    - 行为：卡片高度与位置符合尺寸表；可见范围在首尾与间隙处正确；浮动标题在卡片底边离视口顶不到 56 pt 时跟着上移；视口顶在间隙或折叠卡片上时没有浮动标题；三种滚动位置在目标可见、偏上、偏下、比视口高时各有用例；全部折叠后单独展开一张，其余不变；⇧ 范围选从起点算；↑↓ 停在首尾；选中的卡片消失后移出选中
    - 验收：`queued-build swift test --filter ExhibitGallery` → 退出码 0，有汇总行（只有单元测试）
    - 证据：`queued-build swift test --filter ExhibitGallery` → 退出码 0，`Test run with 41 tests in 3 suites passed`；`--filter IDEKitCoreTests` 85 个全部通过，零警告
-2. **卡片与标题栏** —— `Exhibit.swift`、`ExhibitHeaderView.swift`、`ExhibitCardView.swift`
+2. **[完成] 卡片与标题栏** —— `Exhibit.swift`、`ExhibitHeaderView.swift`、`ExhibitCardView.swift`
    - 依赖：步骤 1
    - 行为：标题栏各项位置符合调研的尺寸；空间不够时先截副标题，标题至少 40；没有图标时标题左移；折叠时没有内容容器；选中环在卡片外 2 pt
    - 验收：`queued-build swift test --filter ExhibitGalleryTests` → 退出码 0（只有单元测试）
-   - 证据：（实现时填）
+   - 证据：`queued-build swift test --filter ExhibitGalleryTests` → 退出码 0，`Test run with 31 tests in 3 suites passed`；全套两种 trait 配置各 235 个通过，零警告
 3. **列表与内容生命周期** —— `ExhibitGalleryDocumentView.swift`、`ExhibitGalleryViewController.swift`
    - 依赖：步骤 2
    - 行为：不可见的卡片不建内容；滚远后最多保留 5 张；持有焦点的卡片不拆；标识不变时内容控制器是同一个实例、标题栏跟着更新；移除的卡片同时移出子控制器；重新展开时先用上次的高度；内容报高度后卡片在同一次布局里到位；来回报两个高度时布局会停下
@@ -447,3 +448,4 @@ C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
 | 2026-12-22 | 可选工序：每步交给 subagent 实现 | 用户选择；主会话负责核对、重跑测试与提交 |
 | 2026-12-22 | 比视口高的目标居中时对齐上沿 | 对齐中点会把标题栏滚出视口 |
 | 2026-12-22 | 消失的卡片保留显式展开状态 | 引用列表刷新时常先清空再填回，丢了就要重新折叠一遍 |
+| 2026-12-22 | 无障碍的组放在卡片上，不放在底板上；按钮的标签设在它的 cell 上 | 底板没有子元素，放在那里组是空的；系统读到的按钮元素是 cell |
