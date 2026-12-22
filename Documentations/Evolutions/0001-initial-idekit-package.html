@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 初始化共享桌面 IDE 壳层包 IDEKit</title>
+<title>0001 - 初始化共享桌面 IDE 壳层包 IDEKit</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,14 +177,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 初始化共享桌面 IDE 壳层包 IDEKit</h1>
+  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">0001</span></p>
+  <h1><span class="proposal-number">0001</span> 初始化共享桌面 IDE 壳层包 IDEKit</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>实现分支</dt><dd><code>feature/initial-idekit-package</code></dd></div>
-    <div><dt>原文</dt><dd><code>draft-initial-idekit-package.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0001-initial-idekit-package.md</code></dd></div>
     <div><dt>配套文档</dt><dd><a href="../Guides/EditorAreaAndAdapters.md">EditorAreaAndAdapters</a> · <a href="../Guides/ToolbarActivityAndNavigation.md">ToolbarActivityAndNavigation</a> · <a href="../Internal/AppKitRegressionContracts.md">AppKitRegressionContracts</a> · <a href="../Internal/ReviewDecisions.md">ReviewDecisions</a></dd></div>
   </dl>
 </header>
@@ -216,7 +216,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decisions">
   <h2>已定核心决策与待批准项</h2>
   <div class="callout">
-    <p class="callout-title">9 步实现、3 个检查点与 3 轮独立自审已全部完成（In Progress，待用户看过后收尾）</p>
+    <p class="callout-title">提案已落地实现（0001 · Implemented）：9 步实现、3 个检查点与 3 轮独立自审全部完成</p>
     <ol>
       <li><strong>编辑区状态机</strong>：<code>IDEKitCore</code> 泛型化整套 <code>EditorArea&lt;Entry&gt;</code>、<code>EditorPane</code>、<code>DocumentTab</code>、<code>NavigationHistory</code> 与 <code>TabBarSnapshot</code>。</li>
       <li><strong>模糊过滤依赖</strong>：<code>IDEKitCore</code> 保持零第三方依赖，经 <code>FilterMatching</code> 协议注入匹配后端，顺手修复 <code>OpenQuicklyRanking</code> 无序 range 与次级权重问题。</li>
@@ -637,7 +637,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>9 条，最近一条：第 3 轮自审修复与收尾准备（2026-12-22）</summary>
+    <summary>10 条，最近一条：Implemented（2026-12-22）</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -652,6 +652,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-22</td><td>第 1 轮自审修复与裁决</td><td>修复 <code>NaN</code> 钳位、骨架屏快速切换、首项选中与 <code>autosaveName</code>、旋转状态机、高图标约束、栈缩减重建与 Glass 间距，补齐回归测试；保留 Xcode 27 不确定态隐藏计数徽标并记入 <code>ReviewDecisions.md</code>。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>第 2 轮自审修复与对齐</td><td>修复骨架屏圆角钳位、独立 <code>rollbackGeneration</code>、多适配器 Clear Recents 状态覆写、<code>OpenQuicklyRanking</code> <code>NaN</code> 排序、先设 <code>autosaveName</code> 恢复、对比度刷新、空子菜单过滤、重复点击状态复原与换报告收缩，补齐剩余测试并校准提案与 <code>AGENTS.md</code>。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>第 3 轮自审修复与收尾准备</td><td>修复自由文本兄弟适配器覆写、固定宽条纹优先级、禁用态右键守卫、越界 <code>initialIndex</code> 同步与 <code>playRetraction</code> 切不确定态竞态；实现完成，待用户看过后收尾。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>Implemented</td><td>正式编号 <code>0001</code> 并落盘至 <code>main</code>；配套指南、回归契约与已裁决清单已同批交付，无新增共享术语表需求。</td></tr>
         </tbody>
       </table>
       </div>

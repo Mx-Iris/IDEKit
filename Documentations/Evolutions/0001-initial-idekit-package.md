@@ -1,6 +1,6 @@
-# Draft - 初始化共享桌面 IDE 壳层包 IDEKit
+# 0001 - 初始化共享桌面 IDE 壳层包 IDEKit
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-22
 - **最后更新**: 2026-12-22
@@ -108,7 +108,7 @@
 | `Sources/IDEKit/Presentation/CommonLoadingView.swift`、`NSView+Skeleton.swift`、`SkeletonPlaceholderView.swift` | 新增 | 安全区居中加载遮罩（自动亮度反色）与骨架屏占位视图 | 复刻通用加载与骨架屏展示并去 `SnapKit` | 8 |
 | `Sources/IDEKit/Canvas/CanvasControlsView.swift`、`Presentation/IconTitleTagRowLayout.swift` | 新增 | 改用 `AppKitPlus.NSEffectView` 的画布缩放控制条与零 AutoLayout 行布局引擎 | 服务 CFG/NodeGraph 画布与高频大列表 | 8 |
 | `Tests/TestingSupport/...`、`Tests/IDEKitCoreTests/...`、`Tests/IDEKitTests/...` | 新增 | Swift Testing 替身、Core 全量测试与 AppKit 布局/残影/适配器回归测试 | 逐步骤验收并永久锁定全部系统红线 | 1–8 |
-| `Documentations/README.md`、`Documentations/Evolutions/draft-initial-idekit-package.{md,html}`、`Documentations/Guides/...`、`Documentations/Internal/AppKitRegressionContracts.md`、`README.md` | 新增 | 提案归档、使用指南与 AppKit 回归契约维护说明 | 同步沉淀包契约与接入指引 | 1, 9 |
+| `Documentations/README.md`、`Documentations/Evolutions/0001-initial-idekit-package.{md,html}`、`Documentations/Guides/...`、`Documentations/Internal/AppKitRegressionContracts.md`、`README.md` | 新增 | 提案归档、使用指南与 AppKit 回归契约维护说明 | 同步沉淀包契约与接入指引 | 1, 9 |
 
 ## 架构图
 
@@ -691,7 +691,7 @@ C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验
      - 新增 `Documentations/Guides/EditorAreaAndAdapters.md`、`Documentations/Guides/ToolbarActivityAndNavigation.md`、`Documentations/Internal/AppKitRegressionContracts.md`、`Documentations/README.md` 与 `README.md`
      - 同步提案网页版样式并通过校验脚本
    - 验收：运行 `python3 -I .../sync_proposal_styles.py --check Documentations/Evolutions` → 退出码 0
-   - 证据：三份内部文档、`Documentations/README.md` 与 `README.md` 已落盘，`sync_proposal_styles.py --check` 退出码 0（`unchanged draft-initial-idekit-package.html`）。
+   - 证据：三份内部文档、`Documentations/README.md` 与 `README.md` 已落盘，`sync_proposal_styles.py --check` 退出码 0（`unchanged 0001-initial-idekit-package.html`）。
 
 C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1–9（已完成）
    - 验收：在默认构型与 `--disable-default-traits` 构型分别执行 `queued-build swift test`；静态 grep `Sources/` 确认零 `RxSwift`/`CocoaCoordinator`/`SnapKit`/`SFSymbols`/`SourceEditor`/`localizedStandardContains` → 退出码 0、0 警告、全部测试通过
@@ -723,3 +723,4 @@ C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1�
 | 2026-12-22 | 第 1 轮自审修复与裁决 | 修复 `NaN` 钳位崩溃、`NSView+Skeleton` 快速隐藏再显示破坏文本属性、`NavigatorTabViewController` 首次默认选末位/残余 tooltip/`autosaveName` 覆盖、`TitleActivityIndicatorView` 不确定旋转状态机、`SkeletonPlaceholderView` 高图标约束冲突、`NavigationStackChange` 缩减重建与 Glass 模式选择器间距，并补齐行为清单回归测试；保留 Xcode 27 标题环不确定态隐藏计数徽标设计并记入 `ReviewDecisions.md`。 |
 | 2026-12-22 | 第 2 轮自审修复与对齐 | 修复 `NSView+Skeleton` 圆角钳位与 `lineHeight` 守卫、`TitleActivityIndicatorView` 独立 `rollbackGeneration`、多适配器共享分组下 Clear Recents 状态覆写、`OpenQuicklyRanking` `NaN` 严格弱序、先设 `autosaveName` 恢复、`ToolbarActivityView` 对比度刷新、`NavigationPopoverAdapter` 空子菜单过滤、`AreaSegmentedControl` 重复点击复原、`TitleToolbarItem` 换报告同文案收缩，补齐剩余行为测试并修正 `AGENTS.md` 与提案细节。 |
 | 2026-12-22 | 第 3 轮自审修复与收尾准备 | 修复自由文本兄弟适配器误覆写 Clear Recents、`SkeletonPlaceholderView` 固定宽约束优先级、`EditorJumpBarPathControl` 禁用态守卫与右键测试、越界 `initialIndex` 同步、`playRetraction` 切不确定态竞态与提案残余字样；实现完成，待用户看过后收尾。 |
+| 2026-12-22 | Implemented | 正式编号 `0001` 并落盘至 `main`；两份使用指南（`EditorAreaAndAdapters.md`、`ToolbarActivityAndNavigation.md`）与内部契约/裁决文档已随批交付，无新增共享术语表需求。 |
