@@ -68,3 +68,10 @@
 | NO-R2-3 | `Sources/IDEKit/NavigationOverlay/NavigationOverlayWindow.swift` | 只挡带 ⌘ 的重复字母，先松开 ⌘ 时高亮仍会一路往下走 | 已修 | 浮层里新按下过键之前，重复事件一律不理；回归测试：`repeatsOfTheShortcutAreIgnored` | 2026-12-22 |
 | NO-R2-4 | `Tests/IDEKitTests/NavigationOverlayTests.swift` | `coveredWindowBecomingKeyFirst` 没有断言浮层请求成为 key，删掉那行实现测试照样通过 | 已修 | 用记录 `makeKey()` 次数的浮层窗口补上断言，并确认删掉实现后变红 | 2026-12-22 |
 | NO-V-1 | `Tests/IDEKitTests/TitleToolbarItemAndIndicatorTests.swift` | 旧用例 `navigationHistoryToolbarItemContracts` 调 `performClick(_:)`，约 35 ms 后测试进程被系统以退出码 0 结束，尚未跑完的浮层测试悄悄不跑（验证时发现，非审查者报告） | 已修 | 改为直接发送动作；修后两种配置共连跑 8 次，每次三条汇总行齐全。`AGENTS.md` 写明只看退出码不够 | 2026-12-22 |
+
+## 2026-12-22 — `draft-navigation-overlay` 第 3 轮独立审查
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| NO-R3-1 | `Sources/IDEKit/Containers/AreaSegmentedControl.swift`、`Tests/IDEKitTests/SplitAndNavigatorContainerTests.swift` | `simulateClick(forSegment:)` 内部调 `performClick(_:)`，违反「测试不得调用」的新规则（NO-V-1 横向排查漏掉的同类） | 已修 | 改为 `setNextState()` 加发送动作；去掉控件的状态复原后 `areaSegmentedControlRestoresNormalImage` 仍会变红，说明它守的行为没丢 | 2026-12-22 |
+| NO-R3-2 | `Documentations/Evolutions/draft-navigation-overlay.md` | 流程图里的入口名与参数名、几何函数注释与实现不符 | 已修 | 照实现改正 | 2026-12-22 |

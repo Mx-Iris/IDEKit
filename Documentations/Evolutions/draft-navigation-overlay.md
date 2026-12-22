@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [`0001`](0001-initial-idekit-package.md)（`EditorLayout` / `EditorArea` 的来源）、[`draft-exhibit-gallery`](draft-exhibit-gallery.md)（同一批从 Xcode 移植的组件，互不依赖）
 - **实现分支 / PR**: `feature/navigation-overlay`
-- **配套文档**: 待定 —— 落地时登记 `Guides/NavigationOverlay.md`
+- **配套文档**: [`NavigationOverlay.md`](../Guides/NavigationOverlay.md)、[`AppKitRegressionContracts.md`](../Internal/AppKitRegressionContracts.md) 第 7 节
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -43,7 +43,7 @@ Machina 是看反汇编、引用和类型的工具，同时开三四个分栏对
   - 根分栏：分栏本身、右边、下边；
   - 子分栏组里的分栏：分栏本身，以及沿子组方向的那条边；
   - 每个子分栏组：再加一条沿根方向的边，表示插在整组之后。
-- **方向键按分栏结构走，不按几何**（`IDENavigationOverlayEditorAreaDelegate`，0x837360、0x837AE4、0x838CB8）：规则整理在「详细设计」。按住 ⌘ 时跳过插入位置，改用几何规则：取该方向上更远的目标里，离当前那条边中点最近的一个（0x83EAC4、0x84497C、0x8447BC）。
+- **方向键按分栏结构走，不按几何**（`IDENavigationOverlayEditorAreaDelegate`，0x837360、0x837AE4、0x838CB8）：规则整理在「详细设计」。按住 ⌘ 时跳过插入位置，改用几何规则：取该方向上更远的目标里（按朝向当前目标的那一侧比），离当前那条边中点最近的一个（0x83EAC4、0x84497C、0x8447BC）。
 - **按键**（0x83D108）：方向键与 `h` `j` `k` `l` 移动，Return / Enter 确认，Esc 取消，其余快捷键一律吃掉（只放行新建窗口、新建标签、切换标签五个菜单动作，0x840E2C）。
 - **这些事会取消浮层**：App 失去活跃、任何菜单开始跟踪、别的窗口成为 key（0x834548、0x83B3D8）。
 - **样式**：
@@ -144,9 +144,9 @@ IDEKit
 
 ```text
 host: click on an entry
-  └─ NavigationOverlay.editorPaneTarget(in: layout, …)
+  └─ NavigationOverlay.selectEditorPaneTarget(in: window, layout:, …)
        ├─ layout.paneTargets(includingNewPanes:)
-       ├─ view(for: paneID) ─────────────► frames, re-read on every change
+       ├─ paneView(paneID) ──────────────► frames, re-read on every change
        ├─ arrow key ──► layout.paneTarget(direction, from:)     ⌘ held ──► Geometry.nearest
        └─ returns EditorPaneTarget?
   └─ editorArea.open(entry, at: target)
@@ -362,13 +362,15 @@ enum NavigationOverlayGeometry {
 
     /// The smallest rectangle around the visible, safe parts of the views that are in `window`.
     @MainActor static func area(of views: [NSView], in window: NSWindow) -> NSRect
-    /// `area` for a region; a 4-point bar centered on the edge, 2 points longer at each end, otherwise.
+    /// `area` for a region; a 4-point bar centered 1.5 points outside the edge, 2 points longer at each
+    /// end, otherwise.
     static func highlightFrame(area: NSRect, shape: NavigationOverlayTargetShape) -> NSRect
     static func hitFrame(area: NSRect, shape: NavigationOverlayTargetShape) -> NSRect
     /// Edges before regions, so an edge wins where its band overlaps a region.
     static func hitTestOrder(_ shapes: [NavigationOverlayTargetShape]) -> [Int]
-    /// Among the targets whose far side lies further in `direction`, the one whose facing edge's
-    /// midpoint is closest to the midpoint of the current target's edge.
+    /// Among the targets whose side facing the current one lies further in `direction` than the same
+    /// side of the current one, the one whose facing side's midpoint is closest to the midpoint of the
+    /// side the move leaves through.
     static func nearest(_ direction: MoveDirection, from current: NSRect, among candidates: [NSRect]) -> Int?
 }
 ```
@@ -453,12 +455,20 @@ App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口�
    - 证据：示例工程构建 → 退出码 0，`** BUILD SUCCEEDED **`；指南第 2、3 节与演示页的 `openEntry`、`moveFocus` 是同一段调用。`NavigationOverlayTests` 81 个、全套每种配置 159 个通过（当时的数目），零警告。截图：经便捷入口弹出的插入条与第 5 步一致，页面顶部有两个按钮
 
 C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖：步骤 1–7
-   - 验收：要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变
-   - 证据：（实现时填）
+   - 验收：要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变；⌘J 移动焦点；选完或取消后主窗口能直接接收键盘；从别的 App 直接点浮层，第一下就生效
+   - 证据：等用户操作示例 App 后填
 
 ## 实测结果
 
-实现后填写。
+| 验证 | 结果 |
+|---|---|
+| `queued-build swift test`，默认与 `--disable-default-traits` 两种配置 | 退出码 0，各 163 个测试通过（其中浮层 85 个），零警告，三条汇总行齐全 |
+| 示例 App 构建 | 成功，零警告 |
+| 截图：分栏高亮、插入条，各浅色与深色 | 与「界面原型图」一致 |
+
+- **与预期不符**：macOS 27.2 上，测试里调 `performClick(_:)` 会让测试进程约 35 ms 后以退出码 0 结束，没跑完的测试悄悄不跑。两处旧用例因此改为直接发送动作，`AGENTS.md` 写明还要看汇总行。
+- **与预期不符**：窗口 `orderOut` 时不发遮挡状态通知，改为观察 `isVisible`。
+- **没做的验证**：真实按键、点击与触控，key 窗口的归还，VoiceOver 实听。这些要人操作，列在检查点 C1。
 
 ## 后续项
 
@@ -483,7 +493,10 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 | 2026-12-22 | 可选工序：每步交给 subagent 实现 | 用户选择；主会话负责核对、重跑测试与提交 |
 | 2026-12-22 | 整组的边接受组内任一分栏作写法，返回值统一用最后一个分栏 | 宿主自己构造目标时不必知道代表是谁 |
 | 2026-12-22 | 形状枚举提到顶层，叫 `NavigationOverlayTargetShape`，原名留作 typealias | 嵌在泛型结构体里会随标识类型各不相同，非泛型的几何与会话收不了 |
-| 2026-12-22 | 示例 App 不必先复制成名为 `IDEKit` 的目录 | 实测从工作树直接构建成功；UIFoundation 的示例工程有这个限制，是因为它按 `../../UIFoundation` 引用 |
+| 2026-12-22 | 示例 App 不必先复制成名为 `IDEKit` 的目录 | 实测从工作树直接构建成功；早先照 UIFoundation 示例工程的经验写的限制不适用 |
 | 2026-12-22 | 对比描边画成垫在后面、大 1 pt 的同形状，圆点用 `CALayer` 加圆角 | 直接描边会有线横穿圆点与插入条相接的地方 |
 | 2026-12-22 | 父窗口被 `orderOut` 也算取消 | 子窗口会跟着消失，不处理的话调用方永远等不到结果 |
 | 2026-12-22 | ⌃ 或 ⌥ 加 `hjkl` 不移动 | 这类组合是别的命令，误触会挪动高亮 |
+| 2026-12-22 | 唤出浮层的按键没松开前，重复事件一律不理 | 按住 ⌘J 时 J 会被当成「向下」，⌘ 又可能先松开 |
+| 2026-12-22 | 窗口不在屏幕上时立刻返回 `nil` | 浮层不会出现，也不会再有通知来结束它 |
+| 2026-12-22 | 实现完成，待用户看过后收尾 | 使用指南 `NavigationOverlay.md` 已写；没有新术语要进术语表 |

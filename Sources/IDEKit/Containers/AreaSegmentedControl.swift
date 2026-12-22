@@ -250,9 +250,14 @@ open class AreaSegmentedControl: Control, SegmentedControl {
         return segmentButtons[segment].state
     }
 
+    /// What a click does to a segment's button, for tests: turns its state over, then sends its action.
+    ///
+    /// Not `performClick(_:)`, which makes the test process handle events; macOS 27.2 ends it for that.
     package func simulateClick(forSegment segment: Int) {
         guard isValidIndex(segment) else { return }
-        segmentButtons[segment].performClick(nil)
+        let button = segmentButtons[segment]
+        button.setNextState()
+        button.sendAction(button.action, to: button.target)
     }
 
     private func isValidIndex(_ index: Int) -> Bool {

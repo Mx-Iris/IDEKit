@@ -180,10 +180,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 分栏选择浮层</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-navigation-overlay.md</code></dd></div>
+    <div><dt>配套文档</dt><dd><a href="../Guides/NavigationOverlay.md">使用指南</a> · <a href="../Internal/AppKitRegressionContracts.md">回归契约</a></dd></div>
     <div><dt>关联提案</dt><dd><a href="0001-initial-idekit-package.html">0001</a> · <a href="draft-exhibit-gallery.html">代码片段画廊</a></dd></div>
   </dl>
 </header>
@@ -235,7 +236,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
     <li><strong>一次选择，恰好一个结果</strong>：入口是 <code>async</code> 函数，返回选中的目标；取消、App 失活、菜单打开、父窗口关闭、调用方的 <code>Task</code> 被取消，都返回 <code>nil</code>。</li>
     <li><strong>同一个窗口同时只有一个浮层</strong>：再开一个时，前一个先以取消结束。</li>
-    <li><strong>鼠标</strong>：移动时高亮跟到指针下的目标，移到空处保持原高亮；按下时高亮加深，在同一目标上松开才算选中，拖到别处松开则恢复原状、继续等待。Xcode 不看松开的位置，这里照按钮的习惯改了。</li>
+    <li><strong>鼠标</strong>：移动时高亮跟到指针下的目标，移到空处保持原高亮；按下时高亮加深，拖出时变回、拖回再加深，在同一目标上松开才算选中，在别处松开则继续等待。Xcode 不看松开的位置，这里照按钮的习惯改了。</li>
     <li><strong>键盘</strong>：与 Xcode 一致。默认高亮在焦点分栏，所以直接按 Return 就是「在当前分栏打开」。</li>
     <li><strong>选完之后</strong>：浮层关闭，父窗口重新成为 key window，原来的 first responder 不变。</li>
     <li><strong>减弱动态效果</strong>：系统开启时，高亮直接跳到位。</li>
@@ -361,9 +362,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <ul>
             <li><span class="node node-added">NavigationOverlayHighlightView <span class="type">: LayerBackedView</span></span><span class="note">contentView，不翻转</span>
               <ul>
-                <li><span class="node node-added">contrastLayer <span class="type">: CALayer</span></span><span class="note">只有插入条有，外扩 1 pt</span></li>
+                <li><span class="node node-added">contrastLayers <span class="type">: [CALayer]</span></span><span class="note">只有插入条有：条与圆点各大 1 pt，垫在后面</span></li>
                 <li><span class="node node-added">highlightLayer <span class="type">: CALayer</span></span><span class="note">填充与边框，取自当前目标</span></li>
-                <li><span class="node node-added">endDotLayers <span class="type">: [CAShapeLayer]</span></span><span class="note">只有插入条有</span></li>
+                <li><span class="node node-added">endDotLayers <span class="type">: [CALayer]</span></span><span class="note">只有插入条有</span></li>
                 <li><span class="node node-added">labelLayer <span class="type">: CALayer → CATextLayer</span></span><span class="note">文字：NavigationOverlayTarget.label</span></li>
               </ul>
             </li>
@@ -395,13 +396,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlay.swift</code></td><td><span class="tag tag-added">新增</span></td><td>公开入口：泛型标识与 <code>async</code> 结果</td><td>宿主调用</td><td class="numeric">6</td></tr>
       <tr><td><code>Sources/IDEKit/NavigationOverlay/NavigationOverlay+EditorPane.swift</code></td><td><span class="tag tag-added">新增</span></td><td>收 <code>EditorLayout</code> 的便捷入口</td><td>编辑区一行接入</td><td class="numeric">7</td></tr>
       <tr><td><code>Examples/IDEKitExample/IDEKitExample.xcodeproj</code></td><td><span class="tag tag-added">新增</span></td><td>只放演示页的 macOS App，源码目录与磁盘同步，引用本地包 <code>../..</code></td><td>IDEKit 没有能打开看的地方</td><td class="numeric">4</td></tr>
-      <tr><td><code>Examples/IDEKitExample/IDEKitExample/</code>：<code>AppDelegate</code>、<code>DemoBrowserWindowController</code>、<code>DemoCatalog</code></td><td><span class="tag tag-added">新增</span></td><td>左侧演示列表、右侧演示页；启动参数可直接进某一页、某个状态</td><td>截图验收时不用点击</td><td class="numeric">4</td></tr>
+      <tr><td><code>Examples/IDEKitExample/IDEKitExample/</code>：<code>AppDelegate</code>、<code>ExampleLaunchArguments</code>、<code>Browser/</code>、<code>Catalog/</code></td><td><span class="tag tag-added">新增</span></td><td>左侧演示列表、右侧演示页；启动参数可直接进某一页、某个状态</td><td>截图验收时不用点击</td><td class="numeric">4</td></tr>
       <tr><td>同上 · <code>Demos/NavigationOverlayDemoViewController.swift</code></td><td><span class="tag tag-added">新增</span></td><td>三个分栏的编辑区，按钮与 ⌘J 弹出浮层</td><td>演示与验收</td><td class="numeric">4、7</td></tr>
       <tr><td><code>Tests/IDEKitCoreTests/EditorPaneTargetTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>目标清单、方向键规则、<code>open(_:at:)</code></td><td>核心规则</td><td class="numeric">1、2</td></tr>
       <tr><td><code>Tests/IDEKitTests/NavigationOverlayTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>几何、会话、按键、取消路径</td><td>浮层行为</td><td class="numeric">3、5–7</td></tr>
       <tr><td><code>Documentations/Guides/NavigationOverlay.md</code></td><td><span class="tag tag-added">新增</span></td><td>使用指南</td><td>宿主怎么接</td><td class="numeric">7</td></tr>
+      <tr><td><code>Documentations/Guides/EditorAreaAndAdapters.md</code></td><td><span class="tag tag-changed">修改</span></td><td>补 <code>open(_:at:)</code>，链接到新指南</td><td>它是 <code>EditorArea</code> 的使用指南</td><td class="numeric">7</td></tr>
       <tr><td><code>Documentations/Internal/AppKitRegressionContracts.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加「浮层窗口」一节</td><td>记录不能改坏的几条</td><td class="numeric">7</td></tr>
-      <tr><td><code>AGENTS.md</code>、<code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>示例 App 的位置与构建命令</td><td>新增了工程</td><td class="numeric">4</td></tr>
+      <tr><td><code>AGENTS.md</code>、<code>README.md</code>、<code>.gitignore</code></td><td><span class="tag tag-changed">修改</span></td><td>示例 App 的位置、构建命令与启动参数；<code>.gitignore</code> 原来忽略所有 <code>.xcodeproj</code>，给示例工程开例外</td><td>新增了工程</td><td class="numeric">4</td></tr>
       <tr><td><code>Documentations/README.md</code>、<code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记指南与提案</td><td>索引</td><td class="numeric">7</td></tr>
     </tbody>
   </table>
@@ -474,7 +476,7 @@ extension EditorArea {
         </tbody>
       </table>
       </div>
-      <p>最后一行固定用组内<strong>最后一个</strong>分栏作代表，保证同一处位置只有一个值。<code>paneIdentifiers(spannedBy:)</code> 对它返回组内全部分栏，其余目标返回自己的一个分栏。</p>
+      <p>最后一行固定用组内<strong>最后一个</strong>分栏作代表，保证同一处位置只有一个值。<code>paneIdentifiers(spannedBy:)</code> 对它返回组内全部分栏，其余目标返回自己的一个分栏。用组内别的分栏表示同一条边也认，返回值一律是代表写法；但两种写法作为枚举值不相等，拿外来的目标去清单里查找前要留意。</p>
       <p>「前进」指右与下，「后退」指左与上；「自己的方向」指该分栏所在那一级的排列方向。</p>
       <div class="table-wrap">
       <table>
@@ -495,19 +497,25 @@ extension EditorArea {
       </table>
       </div>
       <p><code>includingNewPanes</code> 为 <code>false</code> 的浮层不走这张表，方向键用几何规则。</p>
+      <p>去处不可用时（没有视图，或浮层开着时关掉了），沿同一方向从那个去处继续走，直到有可用的或到头。选中整组的边、而代表它的分栏已经关掉时，返回值改用组内还在的分栏命名。</p>
+      <p>窗口不在屏幕上时不弹浮层，立刻返回 <code>nil</code>：没人看得见，也不会再有通知来结束它。</p>
     </div>
   </details>
   <details>
     <summary>IDEKit 的接口</summary>
     <div class="details-body">
-<pre><code>/// One place a `NavigationOverlay` offers.
+<pre><code>/// What a `NavigationOverlayTarget` covers of its area. The edges are those of window coordinates,
+/// where y grows upward.
+public enum NavigationOverlayTargetShape: Hashable, Sendable {
+    /// The whole area, filled.
+    case region
+    /// A bar along one edge of the area, for inserting something there.
+    case edge(NSRectEdge)
+}
+
+/// One place a `NavigationOverlay` offers.
 public struct NavigationOverlayTarget&lt;Identifier: Hashable&gt;: Identifiable {
-    public enum Shape: Hashable, Sendable {
-        /// The whole area, filled.
-        case region
-        /// A bar along one edge of the area, for inserting something there.
-        case edge(NSRectEdge)
-    }
+    public typealias Shape = NavigationOverlayTargetShape
 
     public typealias ID = Identifier
 
@@ -571,16 +579,20 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
     static let edgeHitOutset: CGFloat = 50
     static let regionHitInset: CGFloat = 2
 
-    /// `area` for a region; a 4-point bar centered on the edge, 2 points longer at each end, otherwise.
-    static func highlightFrame(area: NSRect, shape: Shape) -&gt; NSRect
-    static func hitFrame(area: NSRect, shape: Shape) -&gt; NSRect
+    /// The smallest rectangle around the visible, safe parts of the views that are in `window`.
+    @MainActor static func area(of views: [NSView], in window: NSWindow) -&gt; NSRect
+    /// `area` for a region; a 4-point bar centered 1.5 points outside the edge, 2 points longer at each
+    /// end, otherwise.
+    static func highlightFrame(area: NSRect, shape: NavigationOverlayTargetShape) -&gt; NSRect
+    static func hitFrame(area: NSRect, shape: NavigationOverlayTargetShape) -&gt; NSRect
     /// Edges before regions, so an edge wins where its band overlaps a region.
-    static func hitTestOrder(_ targets: [Shape]) -&gt; [Int]
-    /// Among the targets whose far side lies further in `direction`, the one whose facing edge's
-    /// midpoint is closest to the midpoint of the current target's edge.
+    static func hitTestOrder(_ shapes: [NavigationOverlayTargetShape]) -&gt; [Int]
+    /// Among the targets whose side facing the current one lies further in `direction` than the same
+    /// side of the current one, the one whose facing side's midpoint is closest to the midpoint of the
+    /// side the move leaves through.
     static func nearest(_ direction: MoveDirection, from current: NSRect, among candidates: [NSRect]) -&gt; Int?
 }</code></pre>
-      <p>坐标都在父窗口的 window 坐标系，y 向上。一个目标的区域，是它每个视图的 <code>safeAreaRect ∩ visibleRect</code> 换到窗口坐标后的并集。每次高亮变化、父窗口尺寸变化时重算，不缓存。</p>
+      <p>坐标都在父窗口的 window 坐标系，y 向上。一个目标的区域，是它每个视图的 <code>safeAreaRect ∩ visibleRect</code> 换到窗口坐标后的并集。每次高亮变化、父窗口尺寸变化时重算，不缓存。插入条的中心比区域边缘再往外 1.5 pt，正好落在 <code>EditorSplitView</code> 3 pt 分割线的中线上（Xcode 用的是 1 pt）。</p>
     </div>
   </details>
   <details>
@@ -594,13 +606,17 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
           <tr><td>Esc、<code>cancel()</code>、同窗口开了新浮层</td><td>会话自己</td></tr>
           <tr><td>App 失活</td><td><code>NSApplication.didResignActiveNotification</code></td></tr>
           <tr><td>菜单开始跟踪</td><td><code>NSMenu.didBeginTrackingNotification</code></td></tr>
-          <tr><td>别的窗口成为 key</td><td><code>NSWindow.didBecomeKeyNotification</code></td></tr>
+          <tr><td>别的窗口成为 key，父窗口自己重新成为 key 也算</td><td><code>NSWindow.didBecomeKeyNotification</code></td></tr>
           <tr><td>父窗口关闭或最小化</td><td><code>NSWindow.willCloseNotification</code>、<code>didMiniaturizeNotification</code></td></tr>
+          <tr><td>父窗口被 <code>orderOut</code>，它没有自己的通知</td><td>观察 <code>NSWindow.isVisible</code>（KVO）</td></tr>
           <tr><td>调用方 <code>Task</code> 取消</td><td><code>withTaskCancellationHandler</code></td></tr>
         </tbody>
       </table>
       </div>
-      <p>macOS 27.2 上，<code>swift test</code> 的进程一旦处理窗口事件就会被系统以退出码 0 结束，所以测试不投递真实鼠标键盘事件，直接调会话的内部方法（<code>move(_:skippingEdges:)</code>、<code>highlightTarget(at:)</code>、<code>press()</code>、<code>release(at:)</code>、<code>confirm()</code>），并检查输出里有汇总行。</p>
+      <p>App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口先成为 key 时，浮层把 key 接过来，不算取消。</p>
+      <p><strong>按键细则</strong>：⌃ 或 ⌥ 加 <code>hjkl</code> 不移动，只吃掉；方向键、Return、Esc 不看这两个修饰键，因为用户可能还按着唤出浮层的组合键。唤出浮层的那次按键还没松开时，它的重复事件一律不理，直到浮层里新按下过一个键；否则按住 ⌘J 会让高亮一路往下走。⌘. 等同 Esc。</p>
+      <p><strong>目标失效的刷新</strong>：听父窗口的 <code>NSWindow.didUpdateNotification</code> 重算高亮，结果没变就不动图层。</p>
+      <p><strong>测试约束</strong>：macOS 27.2 上，<code>swift test</code> 的进程一旦处理窗口事件就会被系统以退出码 0 结束，所以测试不投递事件，而是把构造好的 <code>NSEvent</code> 直接交给浮层窗口或高亮视图的方法，并检查输出里有汇总行。测试窗口不上屏，suite 用 <code>NavigationOverlayRequirements.needsWindowOnScreen</code> 关掉「窗口要在屏幕上」的检查。</p>
     </div>
   </details>
 </section>
@@ -617,7 +633,7 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
         <li><strong>分栏</strong>取视图的安全区与可见区之交（0x83AA84），命中区再向内缩 2 pt（0x83AC64）。</li>
         <li><strong>插入位置</strong>是贴着某条边的 4 pt 粗条，沿边两端各长出 2 pt（0x839D94），命中区向两侧各扩 50 pt（0x839FC0）；排在分栏前面（0x8352C0），所以重叠带里插入位置优先。</li>
         <li><strong>给哪些目标</strong>（0x1499A8）：根分栏给分栏本身、右边、下边；子分栏组里的分栏给分栏本身和沿子组方向的那条边；每个子分栏组再加一条沿根方向的边。</li>
-        <li><strong>方向键按分栏结构走，不按几何</strong>（0x837360、0x837AE4、0x838CB8）。按住 ⌘ 时跳过插入位置，改用几何规则：取该方向上更远的目标里，离当前那条边中点最近的一个（0x83EAC4、0x84497C、0x8447BC）。</li>
+        <li><strong>方向键按分栏结构走，不按几何</strong>（0x837360、0x837AE4、0x838CB8）。按住 ⌘ 时跳过插入位置，改用几何规则：取该方向上更远的目标里（按朝向当前目标的那一侧比），离当前那条边中点最近的一个（0x83EAC4、0x84497C、0x8447BC）。</li>
         <li><strong>按键</strong>（0x83D108）：方向键与 <code>h</code> <code>j</code> <code>k</code> <code>l</code> 移动，Return / Enter 确认，Esc 取消，其余快捷键一律吃掉（只放行新建窗口、新建标签、切换标签五个菜单动作，0x840E2C）。</li>
         <li><strong>会取消浮层的事</strong>：App 失去活跃、任何菜单开始跟踪、别的窗口成为 key（0x834548、0x83B3D8）。</li>
         <li><strong>样式</strong>：分栏高亮是强调色填充 25%（按下时 35%）、2 pt 强调色边框、圆角 5；插入条是强调色、圆角 2，两端各一个直径 8 pt 的圆点，外圈 1 pt 对比描边（浅色下白、深色下黑），分栏高亮没有对比描边；提示文字是强调色胶囊，圆角 5，13 pt medium 白字，内边距左右各 12、上下各 6，超出浮层时推回来（0x83C620）；高亮移动 0.15 s，按下闪动 0.025 s。</li>
@@ -653,71 +669,94 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
     <li><strong>源码兼容性</strong>：纯新增。<code>EditorOpenDestination</code> 不加 case，已有的穷举 <code>switch</code> 不受影响。</li>
     <li><strong>下游</strong>：本仓库的 <code>IDEKitCore</code>、<code>IDEKit</code>；<code>Machina</code> 建编辑区时直接使用；<code>RuntimeViewer</code> 换用 IDEKit 的编辑区之后可用。</li>
     <li><strong>release note</strong>：新增分栏选择浮层 <code>NavigationOverlay</code>，以及 <code>EditorArea.open(_:at:)</code>。</li>
-    <li><strong>示例 App 的构建限制</strong>：它按本地包的目录名找 IDEKit，只能从名为 <code>IDEKit</code> 的检出里构建；从 <code>.worktrees/IDEKit-&lt;用途&gt;</code> 构建时，先把工作树复制到名为 <code>IDEKit</code> 的临时目录（<code>UIFoundation</code> 的示例工程实测过同样的限制）。</li>
+    <li><strong>示例 App</strong>：按 <code>../..</code> 引用本地包，从任何检出（包括 <code>.worktrees/</code> 下的工作树）都能直接构建。</li>
   </ul>
 </section>
 
 <section id="steps">
   <h2>落地步骤</h2>
-  <p>界面验收都用示例 App：带启动参数在后台打开，直接落到要看的状态，再截图，不点击、不输入。证据在实现时填进原文。</p>
+  <p>界面验收都用示例 App：带启动参数在后台打开，直接落到要看的状态，再截图，不点击、不输入。</p>
   <ol>
-    <li><strong>目标模型与方向键规则</strong>（依赖：无）
+    <li><strong>目标模型与方向键规则</strong> <span class="tag tag-added">完成</span>（依赖：无）
       <ul>
         <li>行为：一个分栏给出自己、右边、下边三个目标；左右两栏给出六个目标；子分栏组里的分栏只有一条边，整组另有一条边；不含新分栏时只列分栏；整组的边跨越组内全部分栏；方向键规则表的每一行各有一个用例；从每个目标出发按任意方向，结果要么是 <code>nil</code>、要么在目标清单里</li>
         <li>验收：<code>queued-build swift test --filter EditorPaneTargetTests</code> → 退出码 0，输出以汇总行结尾（只有单元测试）</li>
+        <li>证据：<code>queued-build swift test --filter EditorPaneTargetTests</code> → 退出码 0，<code>Test run with 20 tests in 1 suite passed</code>；<code>--filter IDEKitCoreTests</code> → 退出码 0，36 个测试通过，零警告</li>
       </ul>
     </li>
-    <li><strong>打开到目标</strong>（依赖：步骤 1）
+    <li><strong>打开到目标</strong> <span class="tag tag-added">完成</span>（依赖：步骤 1）
       <ul>
         <li>行为：打开到已有分栏时记入它的当前标签并取得焦点；打开到新分栏时插入位置与目标的边一致，新分栏的历史里只有这一条；只有一个分栏、选下边时根方向变成上下；选整组的边时插在整组之后；分栏已不存在时返回 <code>nil</code> 且状态不变；<code>addPane(placed:)</code> 的行为不变</li>
         <li>验收：<code>queued-build swift test --filter IDEKitCoreTests</code> → 退出码 0，原有编辑区用例全部保留且通过（只有单元测试）</li>
+        <li>证据：<code>queued-build swift test --filter IDEKitCoreTests</code> → 退出码 0，<code>Test run with 44 tests in 8 suites passed</code>（原有 36 个全部保留），零警告</li>
       </ul>
     </li>
-    <li><strong>目标与几何</strong>（依赖：步骤 1）
+    <li><strong>目标与几何</strong> <span class="tag tag-added">完成</span>（依赖：步骤 1）
       <ul>
         <li>行为：分栏的命中区向内缩 2 pt；右边与下边的插入条贴着边、粗 4 pt；插入条命中区两侧各 50 pt；重叠带里边优先于分栏；几何规则取同方向最近的目标；几何规则在没有更远目标时返回 <code>nil</code></li>
         <li>验收：<code>queued-build swift test --filter NavigationOverlayTests</code> → 退出码 0（只有单元测试）</li>
+        <li>证据：<code>queued-build swift test --filter NavigationOverlayTests</code> → 退出码 0，<code>Test run with 20 tests in 1 suite passed</code>；关掉默认 trait 再跑一次同样通过，零警告</li>
       </ul>
     </li>
-    <li><strong>示例 App 骨架</strong>（依赖：无）
+    <li><strong>示例 App 骨架</strong> <span class="tag tag-added">完成</span>（依赖：无）
       <ul>
         <li>行为：打开后左侧是演示列表、右侧是所选演示页；启动参数能直接进某一页；浮层演示页显示左一右二三个分栏；包的两种 trait 配置构建不受影响</li>
         <li>验收：<code>swift-xcode-build build --project Examples/IDEKitExample/IDEKitExample.xcodeproj --scheme IDEKitExample</code> → 成功；带 <code>-IDEKitExampleDemo navigationOverlay</code> 启动后截图 → 看到三个分栏</li>
+        <li>证据：示例工程构建 → 退出码 0，<code><strong> BUILD SUCCEEDED </strong></code>，零警告；两种 trait 配置的测试各 98 个全部通过。截图：左侧列表选中 Navigation Overlay，右侧 Pane 1 占左半边、Pane 2 与 Pane 3 上下均分</li>
       </ul>
     </li>
-    <li><strong>窗口与高亮</strong>（依赖：步骤 3、4）
+    <li><strong>窗口与高亮</strong> <span class="tag tag-added">完成</span>（依赖：步骤 3、4）
       <ul>
         <li>行为：浮层盖住父窗口并随它缩放；浮层能成为 key 而父窗口仍是 main；插入条两端有圆点和对比描边，分栏高亮没有；提示文字为空时不显示胶囊；提示胶囊超出浮层时推回来；减弱动态效果时没有移动动画；VoiceOver 标题随高亮更新</li>
         <li>验收：示例 App 带 <code>-IDEKitExampleState region</code> 与 <code>edge</code> 各启动一次并截图，浅色、深色各一遍 → 高亮、插入条、圆点、胶囊与「界面原型图」一致，插入条的描边在深色下为黑、浅色下为白</li>
+        <li>证据：<code>queued-build swift test</code> 两种 trait 配置都退出码 0，各 119 个测试通过，零警告。截图四张：分栏高亮为淡强调色加 2 pt 边框与 "Open in Editor"；插入条压在分割线中线上、两端有圆点、写着 "Open in New Editor"，描边深色下为黑、浅色下为白；分栏高亮没有描边</li>
       </ul>
     </li>
-    <li><strong>选择的完整流程</strong>（依赖：步骤 5）
+    <li><strong>选择的完整流程</strong> <span class="tag tag-added">完成</span>（依赖：步骤 5）
       <ul>
         <li>行为：Return 返回当前高亮；Esc 返回 <code>nil</code>；<code>hjkl</code> 与方向键等价；按住 ⌘ 跳过插入位置；在同一目标上松开鼠标才算选中；取消路径表的每一行都返回 <code>nil</code>；同一窗口再开一个时前一个返回 <code>nil</code>；结束后父窗口重新成为 key、first responder 不变；结果只回报一次</li>
         <li>验收：<code>queued-build swift test --filter NavigationOverlayTests</code> 在两种 trait 配置下各跑一次 → 退出码 0、零警告、有汇总行</li>
+        <li>证据：<code>queued-build swift test --filter NavigationOverlayTests</code> 两种 trait 配置都退出码 0，<code>Test run with 72 tests in 1 suite passed</code>；全套各 150 个通过，零警告。示例 App 两个状态在后台启动 4 秒后浮层仍在，没有误取消。要你看：见检查点 C1</li>
       </ul>
     </li>
-    <li><strong>编辑区入口与文档</strong>（依赖：步骤 2、6）
+    <li><strong>编辑区入口与文档</strong> <span class="tag tag-added">完成</span>（依赖：步骤 2、6）
       <ul>
         <li>行为：便捷入口列出的目标与 <code>EditorLayout.paneTargets</code> 一致；取不到视图的分栏不出现在浮层里；浮层开着时分栏视图被移出窗口，它不再可选</li>
         <li>验收：指南里的示例代码与演示页用的是同一段调用，示例 App 构建成功</li>
+        <li>证据：示例工程构建 → 退出码 0，<code><strong> BUILD SUCCEEDED </strong></code>；指南第 2、3 节与演示页的 <code>openEntry</code>、<code>moveFocus</code> 是同一段调用。<code>NavigationOverlayTests</code> 81 个、全套每种配置 159 个通过（当时的数目），零警告。截图：经便捷入口弹出的插入条与第 5 步一致，页面顶部有两个按钮</li>
       </ul>
     </li>
   </ol>
   <div class="callout callout-note">
     <p class="callout-title">检查点 C1：在三个分栏里挑任意位置打开条目（依赖：步骤 1–7）</p>
-    <p>要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变。</p>
+    <p>要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变；⌘J 移动焦点；选完或取消后主窗口能直接接收键盘；从别的 App 直接点浮层，第一下就生效</p>
   </div>
 </section>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>验证</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td><code>queued-build swift test</code>，默认与 <code>--disable-default-traits</code> 两种配置</td><td>退出码 0，各 163 个测试通过（其中浮层 85 个），零警告，三条汇总行齐全</td></tr>
+      <tr><td>示例 App 构建</td><td>成功，零警告</td></tr>
+      <tr><td>截图：分栏高亮、插入条，各浅色与深色</td><td>与「界面原型图」一致</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li><strong>与预期不符</strong>：macOS 27.2 上，测试里调 <code>performClick(_:)</code> 会让测试进程约 35 ms 后以退出码 0 结束，没跑完的测试悄悄不跑。两处旧用例因此改为直接发送动作，<code>AGENTS.md</code> 写明还要看汇总行。</li>
+    <li><strong>与预期不符</strong>：窗口 <code>orderOut</code> 时不发遮挡状态通知，改为观察 <code>isVisible</code>。</li>
+    <li><strong>没做的验证</strong>：真实按键、点击与触控，key 窗口的归还，VoiceOver 实听。这些要人操作，列在检查点 C1。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
   <h2>后续项</h2>
   <ul>
+    <li><strong>插入位置的 VoiceOver 文案固定是英文</strong>：便捷入口没有留参数，等第一个要本地化的宿主提出具体需要再加。</li>
+    <li><strong>一组三个以上分栏，首尾都在浮层开着时关掉，中间那个用普通方向键到不了</strong>：⌘ 加方向键或鼠标可以；要补得改方向键规则，场景太窄。</li>
     <li><strong>一次覆盖多个窗口</strong>：等 Machina 定下「一个程序数据库、多个窗口」的窗口模型再做。</li>
   </ul>
 </section>
@@ -725,7 +764,7 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>9 条，最近一条：方向枚举叫 MoveDirection</summary>
+    <summary>20 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -740,6 +779,17 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
           <tr><td class="numeric">2026-12-22</td><td>可选工序：用了带验收，没用独立方案对比、做小实验</td><td>用户选择</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>新增示例 App</td><td>用户决定；IDEKit 原来没有能打开看效果的地方，画廊提案共用它</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>方向枚举叫 <code>MoveDirection</code>，不带 Editor</td><td>浮层本身不认识编辑器，画廊的键盘移动也用它</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>状态改为 Accepted</td><td>用户批准，开始实现</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>可选工序：每步交给 subagent 实现</td><td>用户选择；主会话负责核对、重跑测试与提交</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>整组的边接受组内任一分栏作写法，返回值统一用最后一个分栏</td><td>宿主自己构造目标时不必知道代表是谁</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>形状枚举提到顶层，叫 <code>NavigationOverlayTargetShape</code>，原名留作 typealias</td><td>嵌在泛型结构体里会随标识类型各不相同，非泛型的几何与会话收不了</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>示例 App 不必先复制成名为 <code>IDEKit</code> 的目录</td><td>实测从工作树直接构建成功；早先照 UIFoundation 示例工程的经验写的限制不适用</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>对比描边画成垫在后面、大 1 pt 的同形状，圆点用 <code>CALayer</code> 加圆角</td><td>直接描边会有线横穿圆点与插入条相接的地方</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>父窗口被 <code>orderOut</code> 也算取消</td><td>子窗口会跟着消失，不处理的话调用方永远等不到结果</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>⌃ 或 ⌥ 加 <code>hjkl</code> 不移动</td><td>这类组合是别的命令，误触会挪动高亮</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>唤出浮层的按键没松开前，重复事件一律不理</td><td>按住 ⌘J 时 J 会被当成「向下」，⌘ 又可能先松开</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>窗口不在屏幕上时立刻返回 <code>nil</code></td><td>浮层不会出现，也不会再有通知来结束它</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>实现完成，待用户看过后收尾</td><td>使用指南 <code>NavigationOverlay.md</code> 已写；没有新术语要进术语表</td></tr>
         </tbody>
       </table>
       </div>
