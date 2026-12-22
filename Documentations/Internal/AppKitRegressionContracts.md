@@ -84,6 +84,9 @@
 - **布局途中要再排一次，得等下一轮 run loop**（`setNeedsPageLayout()`）：视图在自己的 `layout()` 里设 `needsLayout = true` 会被 AppKit 忽略，看上去设了，其实不会再排。（`alternatingHeight`、`changingExhibitsFromVisibleRect`）
 - **不能只靠 `preferredContentSizeDidChange(for:)` 收高度**：它晚一轮 run loop 才来，还会替子控制器的子控制器再来一次。布局期间直接读 `preferredContentSize`；等通知来了再收，就会被当成外部变化，循环保护随之失效。（`widthDependentHeight`、`heightFromVisibleRect`）
 - **刚滚进来的卡片不当锚点**（`anchorIndex(in:)`）：它的高度还是估计的，拿它当锚点，它一变高，用户已经在看的内容就会被推走。改用之前已在屏上的第一张。（`scrollingUpIntoUnknownHeights`）
+- **滚动目标在一次布局结束时才定案**（`ScrollTarget.outcome`、`scrollTargetDidReachLayout()`）：每一趟都从布局开始时的位置重新算。第一趟里内容的高度还是估计的，那时就定下「要不要居中、要不要动画」，等真实高度到位就错了。（`centeredIfNeededInContentOfUnknownHeight`、`animatedScrollIntoContentOfUnknownHeight`）
+- **End 键设滚动目标，不直接滚到底**：末尾的卡片上屏之后才报出真实高度，直接滚会停在离页尾还差一截的地方。（`scrollingToEndOfUnknownHeights`）
+- **宿主的代码跑过之后，要按标识重新取一次 `Exhibit`**（`makeCard(for:)`、`addContent(to:)`、`updateCard(_:)`、`showFloatingHeader()`）：建控件、建内容、输入框失去焦点时，宿主都可能重设 `exhibits`。沿用事先取出的值，会把新标题写回旧的，或留下一张已经移除的卡片。（`removalWhileMakingHeaderControls`、`changedValuesWhileMakingCards`、`changedValuesWhileMakingFloatingHeader`、`changedValuesWhileCollapsing`）
 - **卡片没动时不要设滚动位置**（`scrollPosition(from:in:)` 返回 `nil`）：否则用户把页面拉过头时，回弹会被打断、直接跳回。这一条没有测试，要用触控板试。
 
 **卡片**

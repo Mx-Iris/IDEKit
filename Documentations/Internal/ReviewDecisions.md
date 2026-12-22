@@ -75,3 +75,16 @@
 |------|------|----------|------|------------------------|------|
 | NO-R3-1 | `Sources/IDEKit/Containers/AreaSegmentedControl.swift`、`Tests/IDEKitTests/SplitAndNavigatorContainerTests.swift` | `simulateClick(forSegment:)` 内部调 `performClick(_:)`，违反「测试不得调用」的新规则（NO-V-1 横向排查漏掉的同类） | 已修 | 改为 `setNextState()` 加发送动作；去掉控件的状态复原后 `areaSegmentedControlRestoresNormalImage` 仍会变红，说明它守的行为没丢 | 2026-12-22 |
 | NO-R3-2 | `Documentations/Evolutions/draft-navigation-overlay.md` | 流程图里的入口名与参数名、几何函数注释与实现不符 | 已修 | 照实现改正 | 2026-12-22 |
+
+## 2026-12-22 — `draft-exhibit-gallery` 第 1 轮独立审查
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| EG-R1-1 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` | 宿主在 `makeHeaderControls` 里去掉正在建的那张卡片，返回后仍被放到页面上，没人再摆放或移除它 | 已修 | 建完控件后再查一次标识；回归测试：`removalWhileMakingHeaderControls` | 2026-12-22 |
+| EG-R1-2 | 同上 | 建卡片、折叠卡片途中宿主更新了 `exhibits`，标题栏被事先取出的旧值写回，内容也用旧闭包建 | 已修 | 宿主代码跑过之后一律按标识重新取 `Exhibit`；浮动标题是同类，一并修。回归测试：`changedValuesWhileMakingCards`、`changedValuesWhileMakingFloatingHeader`、`changedValuesWhileCollapsing` | 2026-12-22 |
+| EG-R1-3 | 同上 | 内容高度未知时，`.centeredIfNeeded` 在第一趟就定成不居中，动画也不启动 | 已修 | 每趟从布局开始时的位置重新算，布局结束才定案；回归测试：`centeredIfNeededInContentOfUnknownHeight`、`animatedScrollIntoContentOfUnknownHeight` | 2026-12-22 |
+| EG-R1-4 | `Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift` | 末尾的卡片比估计的高时，End 键停在离页尾还差一截的地方 | 已修 | End 改设滚动目标，指向最后一张卡片下的页尾；回归测试：`scrollingToEndOfUnknownHeights` | 2026-12-22 |
+| EG-R1-5 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` | 画廊离开窗口再回来，同一段内容重新得到焦点时不选中它的卡片 | 已修 | 离开窗口时清空记录；回归测试：`focusInContentAfterReturning`。宿主自己调 `makeFirstResponder(nil)` 的情形**不修**：它与「换输入框途中焦点先落到窗口」分不开，改了会丢多选 | 2026-12-22 |
+| EG-R1-6 | 同上 | `scrollToVisible` 收到含 NaN 的矩形时进程崩溃（与 R1-1 同类） | 已修 | 位置或高度不是有限值的矩形直接忽略；`estimatedContentHeight` 与上报的高度原本就有防护。回归测试：`scrollingToRectThatIsNowhere` | 2026-12-22 |
+| EG-R1-7 | `Documentations/Evolutions/draft-exhibit-gallery.md` | 架构图仍写最多两趟布局 | 已修 | 改成现状 | 2026-12-22 |
+| EG-R1-8 | `Examples/IDEKitExample/IDEKitExample/Demos/SnippetViewController.swift` | 按字数乘字宽判断折行，对制表符与中日韩字符不成立 | 已修 | 含这些字符的行一律真排。探针对比系统整篇真排：760 pt 宽时旧写法少 1200 pt，改后一致。示例加了一张含制表符与中日韩字符的卡片，指南写明 | 2026-12-22 |

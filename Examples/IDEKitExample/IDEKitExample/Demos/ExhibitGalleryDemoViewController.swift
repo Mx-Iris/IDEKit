@@ -349,6 +349,20 @@ private struct Snippet {
             }
             """
         ),
+        // Lines with tabs and with characters from another font, some of which wrap.
+        Snippet(
+            title: "greetings",
+            fileName: "Greetings.swift",
+            symbolName: "text.bubble",
+            text: [
+                "let greetings = [",
+                "\t\"en\":\t\t\"Hello, world!\",",
+                "\t\"ja\":\t\t\"\u{3053}\u{3093}\u{306B}\u{3061}\u{306F}\u{4E16}\u{754C}\",\t\t// "
+                    + String(repeating: "\u{4E16}\u{754C}", count: 40),
+                "\t\"zh\":\t\t\"\u{4F60}\u{597D}\u{FF0C}\u{4E16}\u{754C}\",",
+                "]",
+            ].joined(separator: "\n")
+        ),
         Snippet(
             title: "main",
             fileName: "Tool.swift",

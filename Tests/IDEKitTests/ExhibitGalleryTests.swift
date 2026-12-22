@@ -2011,6 +2011,62 @@ extension ExhibitGalleryTests {
             #expect(try offset(ofCard: 5) == 500 - 2556)
         }
 
+        @Test("Whether a part of the content has to be centered is decided by where it really is")
+        func centeredIfNeededInContentOfUnknownHeight() throws {
+            gallery.exhibits = (0 ..< 5).map { identifier in
+                exhibit(identifier, isInitiallyExpanded: false, estimatedContentHeight: 200) {
+                    VisibleRectObservingContentViewController(height: 3000)
+                }
+            }
+            showGallery()
+
+            // As high as estimated, the whole card would be on screen.
+            gallery.scrollToVisible(
+                NSRect(x: 0, y: 2500, width: 10, height: 20),
+                inExhibit: 2,
+                placement: .centeredIfNeeded
+            )
+            windowHost.layout()
+            // The middle of the part is 2546 below the top of the card, that of the room below its header at 268.
+            #expect(try offset(ofCard: 2) == 268 - 2546)
+        }
+
+        @Test("End reaches the end of the page, although the last cards are higher than estimated")
+        func scrollingToEndOfUnknownHeights() {
+            gallery.exhibits = (0 ..< 20).map { identifier in
+                exhibit(identifier) { ContentViewController(height: 1000) }
+            }
+            showGallery()
+            documentView.scrollToEndOfDocument(nil)
+            windowHost.layout()
+            #expect(viewportTop + viewportHeight == documentView.frame.height)
+            settle()
+            #expect(viewportTop + viewportHeight == documentView.frame.height)
+
+            // It does not follow the page as that grows.
+            let previousViewportTop = viewportTop
+            gallery.exhibits += exhibits(20 ..< 22)
+            windowHost.layout()
+            #expect(viewportTop == previousViewportTop)
+        }
+
+        @Test(
+            "A part of the content that is nowhere is ignored",
+            arguments: [
+                CGRect(x: 0, y: CGFloat.nan, width: 1, height: 1),
+                CGRect(x: 0, y: 0, width: 1, height: CGFloat.nan),
+                CGRect.null,
+            ]
+        )
+        func scrollingToRectThatIsNowhere(contentRect: CGRect) {
+            gallery.exhibits = (0 ..< 20).map { exhibit($0, isInitiallyExpanded: false) }
+            showGallery()
+            gallery.scrollToVisible(contentRect, inExhibit: 15)
+            windowHost.layout()
+            #expect(viewportTop == 0)
+            #expect(!gallery.isExpanded(15))
+        }
+
         @Test("A part of the content may be given from its lower corner")
         func scrollingToRectOfNegativeSize() {
             gallery.exhibits = (0 ..< 3).map { identifier in
@@ -2040,6 +2096,60 @@ extension ExhibitGalleryTests {
             gallery.exhibits = allExhibits
             windowHost.layout()
             #expect(viewportTop == 0)
+        }
+
+        // MARK: Hosts that change the page while it is laid out
+
+        @Test("A card that the host takes away while it makes the controls of its header does not stay on the page")
+        func removalWhileMakingHeaderControls() {
+            var exhibits = exhibits(0 ..< 3, estimatedContentHeight: 50)
+            exhibits[1].makeHeaderControls = { [weak gallery] in
+                gallery?.exhibits.removeAll { $0.id == 1 }
+                return []
+            }
+            gallery.exhibits = exhibits
+            showGallery()
+            settle(turnCount: 2)
+            #expect(cardTitles == ["0", "2"])
+            #expect(gallery.contentViewController(for: 1) == nil)
+        }
+
+        @Test("Values that the host sets while it makes a card are the ones shown")
+        func changedValuesWhileMakingCards() {
+            let newContent = ContentViewController()
+            var exhibits = exhibits(0 ..< 3, estimatedContentHeight: 50)
+            exhibits[0].makeContentViewController = { [weak gallery] in
+                gallery?.exhibits[1].title = "new 1"
+                gallery?.exhibits[1].makeContentViewController = { newContent }
+                return ContentViewController()
+            }
+            exhibits[2].makeHeaderControls = { [weak gallery] in
+                gallery?.exhibits[2].title = "new 2"
+                return []
+            }
+            gallery.exhibits = exhibits
+            showGallery()
+            settle(turnCount: 2)
+            #expect(cardTitles == ["0", "new 1", "new 2"])
+            #expect(gallery.contentViewController(for: 1) === newContent)
+        }
+
+        @Test("So are those it sets while it makes the controls of the floating header")
+        func changedValuesWhileMakingFloatingHeader() {
+            var exhibits = exhibits(0 ..< 3, estimatedContentHeight: 1000)
+            var callCount = 0
+            exhibits[0].makeHeaderControls = { [weak gallery] in
+                callCount += 1
+                if callCount == 2 {
+                    gallery?.exhibits[0].title = "new 0"
+                }
+                return []
+            }
+            gallery.exhibits = exhibits
+            showGallery()
+            scroll(to: 300)
+            #expect(callCount == 2)
+            #expect(floatingHeaderView.configuration.title == "new 0")
         }
 
         @Test("A target set before there is a view counts in the first layout", arguments: [true, false])
@@ -2086,6 +2196,26 @@ extension ExhibitGalleryTests {
             #expect(Set(positions).count >= 5)
             #expect(positions.first == 0)
             #expect(abs(try distanceFromMiddle(ofCard: 4)) <= 0.5)
+            #expect(!documentView.isReceivingFrames)
+        }
+
+        @Test("A scroll into content that turns out higher than estimated is animated, too")
+        func animatedScrollIntoContentOfUnknownHeight() throws {
+            gallery.canAnimateScrolling = { true }
+            gallery.exhibits = (0 ..< 5).map { identifier in
+                exhibit(identifier, isInitiallyExpanded: false, estimatedContentHeight: 200) {
+                    VisibleRectObservingContentViewController(height: 600)
+                }
+            }
+            showGallery()
+            gallery.scrollToVisible(NSRect(x: 0, y: 550, width: 10, height: 20), inExhibit: 2, animated: true)
+            windowHost.layout()
+            #expect(viewportTop == 0)
+            #expect(documentView.isReceivingFrames)
+
+            try showFrame(at: 100)
+            try showFrame(at: 100.3)
+            #expect(try offset(ofCard: 2) == 500 - 606)
             #expect(!documentView.isReceivingFrames)
         }
 

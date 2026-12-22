@@ -677,6 +677,37 @@ extension ExhibitGalleryTests {
             #expect(log.selections == [[1], [2]])
         }
 
+        @Test("Content that gets the focus after the gallery was out of the window has its card selected again")
+        func focusInContentAfterReturning() throws {
+            showGallery()
+            #expect(window.makeFirstResponder(try content(of: 1).focusableView))
+            window.contentViewController = nil
+            gallery.selectedExhibitIdentifiers = [2]
+
+            window.contentViewController = gallery
+            layout()
+            #expect(window.makeFirstResponder(try content(of: 1).focusableView))
+            #expect(gallery.selectedExhibitIdentifiers == [1])
+        }
+
+        @Test("Values that the host sets because a text field in a card being collapsed lost the focus are shown")
+        func changedValuesWhileCollapsing() throws {
+            showGallery()
+            let textField = try content(of: 1).textField
+            let delegate = EndEditingDelegate { [gallery] in
+                gallery.exhibits[1].subtitle = "edited"
+            }
+            textField.delegate = delegate
+            #expect(window.makeFirstResponder(textField))
+            textField.currentEditor()?.insertText("text")
+
+            gallery.setExpanded(false, for: 1)
+            layout()
+            #expect(try cardView(1).headerView.configuration.subtitle == "edited")
+            #expect(try !cardView(1).headerView.configuration.isExpanded)
+            #expect(gallery.contentViewController(for: 1) == nil)
+        }
+
         @Test("In another window the gallery goes by the focus there")
         func movingToAnotherWindow() throws {
             showGallery()

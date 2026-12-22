@@ -66,6 +66,9 @@ final class SnippetViewController: NSViewController, ExhibitVisibleRectObserving
 
     // MARK: - Lines
 
+    /// All but those that the monospaced font has a glyph of the usual width for: printable ASCII.
+    private static let unevenCharacters = CharacterSet(charactersIn: " " ... "~").inverted
+
     private static func lineRanges(of text: NSString) -> [NSRange] {
         var lineRanges: [NSRange] = []
         var start = 0
@@ -79,8 +82,8 @@ final class SnippetViewController: NSViewController, ExhibitVisibleRectObserving
         return lineRanges
     }
 
-    /// Takes a few milliseconds for 5000 lines: all characters are equally wide, so only lines that
-    /// wrap have to be laid out to know their height.
+    /// Takes a few milliseconds for 5000 lines: most characters in code are equally wide, so only lines that
+    /// wrap have to be laid out to know their height, and those with a tab or a character from another font.
     private func measureLines() {
         guard let textStorage = textView.textStorage, let textContainer = textView.textContainer else { return }
         let lineWidth = textContainer.size.width - textContainer.lineFragmentPadding * 2
@@ -88,8 +91,10 @@ final class SnippetViewController: NSViewController, ExhibitVisibleRectObserving
 
         var position: CGFloat = 0
         linePositions = [position]
+        let text = textStorage.mutableString
         for lineRange in lineRanges {
-            if CGFloat(lineRange.length) * characterSize.width <= lineWidth {
+            if CGFloat(lineRange.length) * characterSize.width <= lineWidth,
+               text.rangeOfCharacter(from: Self.unevenCharacters, range: lineRange).location == NSNotFound {
                 position += characterSize.height
             } else {
                 position += textStorage.attributedSubstring(from: lineRange).boundingRect(

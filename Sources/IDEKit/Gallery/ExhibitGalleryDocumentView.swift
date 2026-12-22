@@ -117,6 +117,7 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
         case setAllExpanded(Bool)
         case open
         case selectAll
+        case scrollToEnd
     }
 
     /// Returns whether there was something to carry out the command on.
@@ -244,10 +245,9 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
         hasHandledKey = true
     }
 
-    /// End.
+    /// End. The page only knows where that is once the last cards have been on screen.
     override func scrollToEndOfDocument(_ sender: Any?) {
-        scrollToVisible(NSRect(x: 0, y: bounds.maxY - 1, width: 1, height: 1))
-        hasHandledKey = true
+        carryOut(.scrollToEnd)
     }
 
     // MARK: - Focus

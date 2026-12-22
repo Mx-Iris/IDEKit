@@ -290,6 +290,10 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             onActivateExhibit(selectedIdentifiers[0])
         case .selectAll:
             select { $0.selectAll(in: pageOrder) }
+        case .scrollToEnd:
+            setScrollTarget(
+                .init(identifier: exhibits[exhibits.count - 1].id, part: .pageEnd, placement: .minimal, isAnimated: false)
+            )
         }
         return true
     }
@@ -307,6 +311,11 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     private var focusedContentIdentifier: ExhibitIdentifier?
 
     private func focusDidChange() {
+        guard documentView.window != nil else {
+            focusedContentIdentifier = nil
+            updateSelectionRings()
+            return
+        }
         let identifier = cardByIdentifier.values.first { card in
             card.view.contentContainerView.map(documentView.isFocus(in:)) == true
         }?.identifier
@@ -429,9 +438,15 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
 
     // MARK: - Cards
 
-    private func makeCard(for exhibit: Exhibit<ExhibitIdentifier>) -> Card {
-        let identifier = exhibit.id
-        let card = Card(identifier: identifier, headerControls: exhibit.makeHeaderControls())
+    // The host's code runs while a card is made, updated or removed: it makes the controls and the content,
+    // and hears of a text field that loses the focus. It may set other exhibits each time, so the exhibit of a
+    // card is looked up again after that instead of being handed on.
+
+    private func makeCard(for identifier: ExhibitIdentifier) -> Card? {
+        guard let headerControls = exhibit(for: identifier)?.makeHeaderControls(),
+              indexByIdentifier[identifier] != nil
+        else { return nil }
+        let card = Card(identifier: identifier, headerControls: headerControls)
         card.view.platterView.backgroundColor = cardBackgroundColor
         card.view.headerView.onDisclosureClick = { [weak self] isCommandPressed in
             self?.disclosureButtonWasClicked(for: identifier, isCommandPressed: isCommandPressed)
@@ -442,24 +457,23 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         card.view.makeAccessibilityActions = { [weak self] in
             self?.makeAccessibilityActions(for: identifier) ?? []
         }
-        updateCard(card, with: exhibit)
+        updateCard(card)
         updateSelectionRing(of: card)
         return card
     }
 
     private func updateCards() {
         for card in cardByIdentifier.values {
-            guard let exhibit = exhibit(for: card.identifier) else { continue }
-            updateCard(card, with: exhibit)
+            updateCard(card)
         }
     }
 
     /// Brings the header in line with the exhibit, and lets go of the content of a collapsed card.
-    private func updateCard(_ card: Card, with exhibit: Exhibit<ExhibitIdentifier>) {
-        let isExpanded = expansion.isExpanded(expansionItem(for: exhibit))
-        if !isExpanded {
+    private func updateCard(_ card: Card) {
+        if !isExpanded(card.identifier) {
             removeContent(of: card)
         }
+        guard let exhibit = exhibit(for: card.identifier) else { return }
         card.view.update(headerConfiguration(for: exhibit, controls: card.headerControls))
     }
 
@@ -484,9 +498,8 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         cardByIdentifier[card.identifier] = nil
     }
 
-    private func addContent(to card: Card, from exhibit: Exhibit<ExhibitIdentifier>) {
-        let viewController = exhibit.makeContentViewController()
-        // The host may have changed the gallery while it made the content.
+    private func addContent(to card: Card) {
+        guard let viewController = exhibit(for: card.identifier)?.makeContentViewController() else { return }
         guard card.content == nil, cardByIdentifier[card.identifier] === card, isExpanded(card.identifier) else {
             return
         }
@@ -494,7 +507,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         card.content = content
         addChild(viewController)
         let contentView = viewController.view
-        // So may the content, while it loaded its view.
+        // Loading its view may run the host's code as well.
         guard card.content === content else { return }
         card.view.contentView = contentView
     }
@@ -662,6 +675,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         }
         removeFarCards()
         updateFloatingHeader()
+        scrollTargetDidReachLayout()
         scrollAnimationDidReachLayout()
         laidOutClipBounds = scrollView.contentView.bounds
         laidOutContentInsets = scrollView.contentInsets
@@ -693,10 +707,10 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     private func showCards(with layout: ExhibitGalleryLayout) {
         // Everything the clip view shows, under a toolbar as well.
         let visibleRect = scrollView.contentView.bounds
-        // Making a card runs the host's code, which may set other exhibits.
+        // `layout` is for the exhibits there are now; making a card may change them.
         let exhibits = exhibits
         for index in layout.indices(intersecting: visibleRect.minY ..< visibleRect.maxY) {
-            showCard(for: exhibits[index], frame: layout.cardFrames[index])
+            showCard(for: exhibits[index].id, frame: layout.cardFrames[index])
         }
         for card in cardByIdentifier.values {
             guard let index = indexByIdentifier[card.identifier], layout.cardFrames.indices.contains(index) else {
@@ -706,19 +720,19 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         }
     }
 
-    private func showCard(for exhibit: Exhibit<ExhibitIdentifier>, frame: NSRect) {
-        guard indexByIdentifier[exhibit.id] != nil else { return }
+    private func showCard(for identifier: ExhibitIdentifier, frame: NSRect) {
         let card: Card
-        if let existingCard = cardByIdentifier[exhibit.id] {
+        if let existingCard = cardByIdentifier[identifier] {
             card = existingCard
         } else {
-            card = makeCard(for: exhibit)
+            guard let newCard = makeCard(for: identifier) else { return }
+            card = newCard
             card.view.frame = frame
-            cardByIdentifier[exhibit.id] = card
+            cardByIdentifier[identifier] = card
             documentView.addSubview(card.view)
         }
-        if card.content == nil, isExpanded(exhibit.id) {
-            addContent(to: card, from: exhibit)
+        if card.content == nil, isExpanded(identifier) {
+            addContent(to: card)
         }
     }
 
@@ -806,18 +820,16 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         guard let placedPage, let floatingHeader = placedPage.layout.floatingHeader(viewportTop: viewport.lowerBound)
         else { return false }
         let identifier = placedPage.exhibits[floatingHeader.index].id
-        guard let exhibit = exhibit(for: identifier) else { return false }
-
         if floatingHeaderIdentifier != identifier {
             documentView.takeFocus(from: floatingHeaderView)
-            // A text field that loses the focus tells the host, which may take the card away.
-            guard indexByIdentifier[identifier] != nil else { return false }
+            guard let exhibit = exhibit(for: identifier) else { return false }
             floatingHeaderIdentifier = identifier
             let controls = exhibit.makeHeaderControls()
-            // The host may have taken the card away while it made the controls.
+            // When the host takes the card away meanwhile, `removeFloatingHeader()` has been called.
             guard floatingHeaderIdentifier == identifier else { return false }
             floatingHeaderControls = controls
         }
+        guard let exhibit = exhibit(for: identifier) else { return false }
         let cardFrame = placedPage.layout.cardFrames[floatingHeader.index]
         floatingHeaderView.update(headerConfiguration(for: exhibit, controls: floatingHeaderControls))
         floatingHeaderView.frame = NSRect(
@@ -850,17 +862,33 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
     /// scrolls: most cards on the way there, and often the target itself, only have an estimated height
     /// when it is set.
     private struct ScrollTarget {
+        enum Part {
+            case card
+            /// In the coordinates of the content's view.
+            case content(NSRect)
+            /// Where the page ends below the card, the last one when the target is set.
+            case pageEnd
+        }
+
+        /// What one pass of a layout comes to.
+        struct Outcome {
+            /// From the top of the card to that of the viewport.
+            var viewportOffset: CGFloat
+            var wasOnScreen: Bool
+        }
+
         let identifier: ExhibitIdentifier
-
-        /// In the coordinates of the content's view; `nil` for the whole card.
-        let contentRect: NSRect?
-
+        let part: Part
         var placement: ExhibitScrollPlacement
         let isAnimated: Bool
 
         /// From the top of the card to that of the viewport, once a layout has met the target. While
         /// that still shows the target, the card stays there.
         var viewportOffset: CGFloat?
+
+        /// Of the latest pass. The next one starts over, as it can know better where the target is: nothing is
+        /// decided before the layout is over.
+        var outcome: Outcome?
     }
 
     private var scrollTarget: ScrollTarget?
@@ -876,31 +904,29 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         animated: Bool = false
     ) {
         setScrollTarget(
-            .init(identifier: identifier, contentRect: nil, placement: placement, isAnimated: animated)
+            .init(identifier: identifier, part: .card, placement: placement, isAnimated: animated)
         )
     }
 
     /// Scrolls to a part of a card's content, and expands the card first if it is collapsed.
     ///
-    /// `contentRect` is in the coordinates of the content's view. Otherwise the same as
-    /// `scrollToExhibit(_:placement:animated:)`.
+    /// `contentRect` is in the coordinates of the content's view; one that is nowhere, as `NSRect.null` is,
+    /// is ignored. Otherwise the same as `scrollToExhibit(_:placement:animated:)`.
     public func scrollToVisible(
         _ contentRect: NSRect,
         inExhibit identifier: ExhibitIdentifier,
         placement: ExhibitScrollPlacement = .minimal,
         animated: Bool = false
     ) {
-        guard indexByIdentifier[identifier] != nil else { return }
+        let contentRect = contentRect.standardized
+        guard contentRect.minY.isFinite, contentRect.height.isFinite, indexByIdentifier[identifier] != nil else {
+            return
+        }
         if !isExpanded(identifier) {
             setExpanded(true, for: identifier)
         }
         setScrollTarget(
-            .init(
-                identifier: identifier,
-                contentRect: contentRect.standardized,
-                placement: placement,
-                isAnimated: animated
-            )
+            .init(identifier: identifier, part: .content(contentRect), placement: placement, isAnimated: animated)
         )
     }
 
@@ -926,14 +952,21 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
 
     /// The part of the page a target has to be in, for a viewport of this height with its top at 0.
     private func targetRoom(for target: ScrollTarget, viewportHeight: CGFloat) -> Range<CGFloat> {
+        let (topMargin, bottomMargin): (CGFloat, CGFloat) = switch target.part {
+        case .card: (Self.exhibitScrollMargin, Self.exhibitScrollMargin)
         // Also right while no header floats: content lies below the card's own, which is as high.
-        let topMargin = target.contentRect == nil ? Self.exhibitScrollMargin : Self.metrics.headerHeight
-        let bottomMargin = target.contentRect == nil ? Self.exhibitScrollMargin : 0
+        case .content: (Self.metrics.headerHeight, 0)
+        case .pageEnd: (0, 0)
+        }
         return min(topMargin, viewportHeight / 2) ..< viewportHeight - min(bottomMargin, viewportHeight / 2)
     }
 
     private func pageRange(of target: ScrollTarget, cardFrame: CGRect) -> Range<CGFloat> {
-        guard let contentRect = target.contentRect, isExpanded(target.identifier) else {
+        if case .pageEnd = target.part {
+            let pageEnd = cardFrame.maxY + Self.metrics.pageInsets.bottom
+            return pageEnd ..< pageEnd
+        }
+        guard case .content(let contentRect) = target.part, isExpanded(target.identifier) else {
             return cardFrame.minY ..< cardFrame.maxY
         }
         let contentTop = cardFrame.minY + Self.metrics.headerHeight
@@ -1038,6 +1071,8 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             scrollTarget,
             cardFrame: layout.cardFrames[index],
             from: anchoredPosition ?? start.viewportTop,
+            // The first layout there is just begins at the target.
+            canAnimate: start.layoutComputationCount != nil,
             in: layout
         )
     }
@@ -1060,6 +1095,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         _ target: ScrollTarget,
         cardFrame: CGRect,
         from currentPosition: CGFloat,
+        canAnimate: Bool,
         in layout: ExhibitGalleryLayout
     ) -> CGFloat {
         let viewport = viewport
@@ -1073,22 +1109,32 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         )
         let destination = scrollablePosition(previousDestination + distance, in: layout)
 
+        scrollTarget?.outcome = .init(viewportOffset: destination - cardFrame.minY, wasOnScreen: distance == 0)
+
         if target.viewportOffset == nil {
-            if target.placement == .centeredIfNeeded {
-                // Decided once: what had to be centered stays so, what was on screen only stays there.
-                scrollTarget?.placement = distance == 0 ? .minimal : .centered
-            }
             let animatedDistance = abs(destination - currentPosition)
-            if target.isAnimated, placedPage != nil, animatedDistance >= 0.5, animatedDistance < viewportHeight,
-               canAnimateScrolling() {
+            if !target.isAnimated || !canAnimate || animatedDistance < 0.5 || animatedDistance >= viewportHeight
+                || !canAnimateScrolling() {
+                removeScrollAnimation()
+            } else if scrollAnimation == nil {
                 scrollAnimation = ScrollAnimation()
                 documentView.startReceivingFrames()
             }
         }
-        scrollTarget?.viewportOffset = destination - cardFrame.minY
-
         guard let scrollAnimation else { return destination }
         return roundedToPixels(destination + (currentPosition - destination) * scrollAnimation.remainingFraction)
+    }
+
+    /// Holds on to what the last pass of a layout came to.
+    private func scrollTargetDidReachLayout() {
+        guard var target = scrollTarget, let outcome = target.outcome else { return }
+        if target.viewportOffset == nil, target.placement == .centeredIfNeeded {
+            // Decided once: what had to be centered stays so, what was on screen only stays there.
+            target.placement = outcome.wasOnScreen ? .minimal : .centered
+        }
+        target.viewportOffset = outcome.viewportOffset
+        target.outcome = nil
+        scrollTarget = target
     }
 
     // MARK: Scrolling by the user

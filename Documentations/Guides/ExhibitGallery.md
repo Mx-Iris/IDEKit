@@ -56,7 +56,7 @@ override func viewDidLayout() {
 
 要自己做两件事：
 
-1. **量高度。** 等宽字体只需要真排那些会折行的行，五千行约几毫秒到几十毫秒。
+1. **量高度。** 等宽字体只需要真排两种行：会折行的，以及含制表符或中日韩等其他字体字符的（它们的宽度不能按字数乘出来）。五千行约几毫秒到几十毫秒。
 2. **按可见区摆正文本。** 让内容控制器遵循 `ExhibitVisibleRectObserving`，在 `exhibitVisibleRectDidChange(_:)` 里找出第一个可见的行，把文本视图挪到这一行该在的位置。
 
 完整做法见示例 App 的 [`SnippetViewController.swift`](../../Examples/IDEKitExample/IDEKitExample/Demos/SnippetViewController.swift)。

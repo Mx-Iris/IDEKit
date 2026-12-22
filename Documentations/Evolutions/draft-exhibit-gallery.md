@@ -62,7 +62,7 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
 - 实测（五千行，TextKit 2 的 `NSTextView` 去掉滚动视图、整高放进卡片）：
   - **只排可见部分，成立**：跳着滚时每次排 24–43 行；连续滚动会累积，最多见到 1846 行。
   - **高度和行的位置可信，不成立**：两者都靠已排过的行估计。总高 75000 估成 81526；就算给了准确总高，直接滚到底看到的是第 4562–4600 行，最后 400 行到不了；连续滚到接近末尾时会往回跳近 500 行。
-  - **所以长文本走可见区回调**：高度由内容自己量，收到可见区后把首个可见行摆到准确位置。改后来回滚完误差为 0，末行能到。等宽字体只需真排会折行的行，五千行量一遍约 3 ms，其中七百多行折行时约 28 ms。
+  - **所以长文本走可见区回调**：高度由内容自己量，收到可见区后把首个可见行摆到准确位置。改后来回滚完误差为 0，末行能到。等宽字体只需真排会折行的行和含制表符或其他字体字符的行，五千行量一遍约 3 ms，其中七百多行折行时约 28 ms。
 
 ## 提议方案
 
@@ -148,12 +148,12 @@ content sets preferredContentSize
        ├─ same height already reported in this pass ──► ignored   (loop guard)
        └─ heights[id] = new ─► documentView.needsLayout
 
-documentView.layout()                        at most two passes
+documentView.layout()                        passes until no new height, at most 20
   ├─ ExhibitGalleryLayout(items, width)
   ├─ keep in place:  active scroll target  or  card at the viewport top
   ├─ build cards in the visible range, drop far ones (keep 5 nearest + focused)
   ├─ place cards, floating header
-  ├─ content lays out ──► heights changed? ──► second pass
+  ├─ content lays out ──► heights changed? ──► another pass
   └─ visibleRect changed ──► ExhibitVisibleRectObserving
 ```
 
@@ -380,6 +380,8 @@ package struct ExhibitGalleryLayout: Sendable {
 
 - **作废**：clip view 的原点变了，而这次变化不是布局或窗口缩放造成的；用户点了折叠按钮；目标卡片被移除。
 - **留白**：`scrollToExhibit` 上下各留 20 pt；`scrollToVisible` 只在上方让出浮动标题的 36 pt。
+- **每趟重新算，布局结束才定案**：第一趟里内容高度还是估计的，按它决定要不要居中、要不要动画都不可靠。
+- **End 键也是滚动目标**，指向最后一张卡片下面的页尾：末尾的卡片上屏后才知道真实高度。之后再追加卡片时不跟着走。
 - **`centeredIfNeeded` 只判断一次**：需要居中的之后一直居中，本来就看得见的之后只保证看得见。
 - **动画**：0.25 秒，只用于不到一个视口高的距离；减弱动态效果打开或窗口看不见时直接到位。
 
