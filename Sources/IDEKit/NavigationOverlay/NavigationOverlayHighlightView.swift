@@ -53,9 +53,10 @@ final class NavigationOverlayHighlightView: LayerBackedView {
         }
     }
 
-    /// Changes what is drawn. With `animated` the highlight glides over from where it is, unless motion
-    /// is reduced; one that was not there before never does.
+    /// Changes what is drawn, if it is anything new. With `animated` the highlight glides over from
+    /// where it is, unless motion is reduced; one that was not there before never does.
     func show(_ highlight: Highlight?, animated: Bool) {
+        guard highlight != self.highlight else { return }
         let glides = animated && self.highlight != nil && highlight != nil && traitCollection.reduceMotion != .on
         self.highlight = highlight
         updateLayers(animationDuration: glides ? Self.movementDuration : 0)
@@ -108,6 +109,33 @@ final class NavigationOverlayHighlightView: LayerBackedView {
     /// The accent color is one of the system colors.
     @objc private func systemColorsDidChange(_ notification: Notification) {
         needsDisplay = true
+    }
+
+    // MARK: - Pointer
+
+    // The window handles these. The view overrides them all the same because the system turns a finger
+    // on a touch display into a mouse only over a view that does.
+
+    override func mouseDown(with event: NSEvent) {
+        window?.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        window?.mouseDragged(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        window?.mouseUp(with: event)
+    }
+
+    @available(macOS 26.0, *)
+    override func mouseCancelled(with event: NSEvent) {
+        window?.mouseCancelled(with: event)
+    }
+
+    /// A click counts even when it is also what activates the app.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 
     // MARK: - Updating the layers

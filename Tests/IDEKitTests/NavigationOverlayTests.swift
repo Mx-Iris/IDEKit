@@ -8,6 +8,75 @@ private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
+/// Counts how often it is asked to become key. A test's app is never active, so its windows never are.
+private final class KeyRecordingWindow: NSWindow {
+    private(set) var makeKeyCount = 0
+
+    override func makeKey() {
+        makeKeyCount += 1
+        super.makeKey()
+    }
+}
+
+/// A key as `NSEvent` spells it: the characters it types without modifiers.
+struct KeyStroke: Sendable {
+    static let returnKey = KeyStroke("\r")
+    /// On the numeric keypad.
+    static let enter = KeyStroke("\u{3}")
+    static let escape = KeyStroke("\u{1B}")
+    static let upArrow = KeyStroke("\u{F700}")
+    static let downArrow = KeyStroke("\u{F701}")
+    static let leftArrow = KeyStroke("\u{F702}")
+    static let rightArrow = KeyStroke("\u{F703}")
+
+    let characters: String
+
+    init(_ characters: String) {
+        self.characters = characters
+    }
+}
+
+/// An event to hand to a window's or view's own methods. It is never posted: `swift test` is ended,
+/// with exit status 0, once its app handles window events.
+private func keyEvent(
+    _ keyStroke: KeyStroke,
+    modifierFlags: NSEvent.ModifierFlags = [],
+    isRepeat: Bool = false
+) throws -> NSEvent {
+    try #require(
+        NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: modifierFlags,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: keyStroke.characters,
+            charactersIgnoringModifiers: keyStroke.characters,
+            isARepeat: isRepeat,
+            keyCode: 0
+        )
+    )
+}
+
+/// An event to hand to a window's or view's own methods, never posted. `location` is in the window's
+/// coordinates.
+private func mouseEvent(_ type: NSEvent.EventType, at location: NSPoint) throws -> NSEvent {
+    try #require(
+        NSEvent.mouseEvent(
+            with: type,
+            location: location,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 0
+        )
+    )
+}
+
 @Suite("NavigationOverlay", .serialized)
 struct NavigationOverlayTests {
     // MARK: - Highlight and hit frames
@@ -604,7 +673,596 @@ struct NavigationOverlayTests {
         #expect(fixture.results == [1])
     }
 
+    @MainActor
+    @Test("A highlighted target disappears, and comes back, with its views", arguments: [true, false])
+    func highlightFollowsViewsLeavingAndReturning(removesView: Bool) throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        let rootView = try #require(fixture.leftView.superview)
+
+        if removesView {
+            fixture.leftView.removeFromSuperview()
+        } else {
+            fixture.leftView.isHidden = true
+        }
+        fixture.host.window.update()
+        #expect(fixture.highlightView.highlight == nil)
+        fixture.overlayWindow.keyDown(with: try keyEvent(.returnKey))
+        #expect(fixture.results == [])
+
+        rootView.addSubview(fixture.leftView)
+        fixture.leftView.isHidden = false
+        fixture.host.window.update()
+        #expect(fixture.highlightView.highlight?.frame == NSRect(x: 10, y: 10, width: 200, height: 300))
+    }
+
+    @MainActor
+    @Test("A target whose views just left cannot be confirmed, even before the window has updated")
+    func confirmReadsAreaAgain() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.leftView.removeFromSuperview()
+        fixture.session.confirm()
+        #expect(fixture.results == [])
+    }
+
+    @MainActor
+    @Test("A window update that moves nothing leaves the layers alone")
+    func updateWithoutChange() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        // Anything the view draws again gets its own corner radius back.
+        fixture.highlightView.highlightLayer.cornerRadius = 7
+
+        fixture.host.window.update()
+        #expect(fixture.highlightView.highlightLayer.cornerRadius == CGFloat(7))
+
+        fixture.leftView.setFrameSize(NSSize(width: 150, height: 300))
+        fixture.host.window.update()
+        #expect(fixture.highlightView.highlightLayer.frame == NSRect(x: 10, y: 10, width: 150, height: 300))
+        #expect(fixture.highlightView.highlightLayer.cornerRadius == CGFloat(5))
+    }
+
+    // MARK: - Keys
+
+    @MainActor
+    @Test("Return and Enter pick the highlighted target", arguments: [KeyStroke.returnKey, .enter])
+    func confirmKeys(keyStroke: KeyStroke) throws {
+        let fixture = PresentedOverlay(initialTargetIndex: 1)
+        defer { fixture.tearDown() }
+
+        fixture.overlayWindow.keyDown(with: try keyEvent(keyStroke))
+        #expect(fixture.results == [1])
+    }
+
+    @MainActor
+    @Test("A Return held down since before the overlay came up picks nothing")
+    func repeatedReturnIsIgnored() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.overlayWindow.keyDown(with: try keyEvent(.returnKey, isRepeat: true))
+        #expect(fixture.results == [])
+    }
+
+    @MainActor
+    @Test("Escape, Command-period and cancelOperation(_:) end the selection with nothing")
+    func cancelKeys() throws {
+        let cancellations: [(NavigationOverlayWindow) throws -> Void] = [
+            { $0.keyDown(with: try keyEvent(.escape)) },
+            { _ = $0.performKeyEquivalent(with: try keyEvent(KeyStroke("."), modifierFlags: .command)) },
+            { $0.cancelOperation(nil) },
+        ]
+        for cancel in cancellations {
+            let fixture = PresentedOverlay()
+            defer { fixture.tearDown() }
+            try cancel(fixture.overlayWindow)
+            #expect(fixture.results == [nil])
+        }
+    }
+
+    @MainActor
+    @Test("The arrow keys and h, j, k, l move the highlight alike", arguments: [
+        (KeyStroke.leftArrow, MoveDirection.left), (KeyStroke("h"), .left), (KeyStroke("H"), .left),
+        (KeyStroke.downArrow, .down), (KeyStroke("j"), .down),
+        (KeyStroke.upArrow, .up), (KeyStroke("k"), .up),
+        (KeyStroke.rightArrow, .right), (KeyStroke("l"), .right),
+    ])
+    func moveKeys(keyStroke: KeyStroke, expectedDirection: MoveDirection) throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        var moves: [MoveDirection] = []
+        fixture.session.targetIndexForMove = { direction, _ in
+            moves.append(direction)
+            return 2
+        }
+
+        fixture.overlayWindow.keyDown(with: try keyEvent(keyStroke))
+        #expect(moves == [expectedDirection])
+        #expect(fixture.session.highlightedTargetIndex == 2)
+    }
+
+    @MainActor
+    @Test("Control and Option take h, j, k, l away, and leave the other keys alone", arguments: [
+        NSEvent.ModifierFlags.control, .option,
+    ])
+    func controlAndOption(modifierFlags: NSEvent.ModifierFlags) throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.overlayWindow.keyDown(with: try keyEvent(KeyStroke("l"), modifierFlags: modifierFlags))
+        #expect(fixture.session.highlightedTargetIndex == 0)
+        fixture.overlayWindow.keyDown(with: try keyEvent(.rightArrow, modifierFlags: modifierFlags))
+        #expect(fixture.session.highlightedTargetIndex == 2)
+        fixture.overlayWindow.keyDown(with: try keyEvent(.returnKey, modifierFlags: modifierFlags))
+        #expect(fixture.results == [2])
+    }
+
+    @MainActor
+    @Test("No shortcut gets past the overlay, and those it knows work as key equivalents too")
+    func keyEquivalents() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        for character in ["n", "w", "q", "j", "`"] {
+            #expect(fixture.overlayWindow.performKeyEquivalent(with: try keyEvent(KeyStroke(character), modifierFlags: .command)))
+        }
+        #expect(fixture.overlayWindow.performKeyEquivalent(with: try keyEvent(KeyStroke("x"))))
+        #expect(fixture.results == [])
+        #expect(fixture.session.highlightedTargetIndex == 0)
+
+        #expect(fixture.overlayWindow.performKeyEquivalent(with: try keyEvent(.rightArrow, modifierFlags: .command)))
+        #expect(fixture.session.highlightedTargetIndex == 2)
+        #expect(fixture.overlayWindow.performKeyEquivalent(with: try keyEvent(.returnKey)))
+        #expect(fixture.results == [2])
+    }
+
+    // MARK: - Moving the highlight
+
+    @MainActor
+    @Test("With Command the highlight goes to the nearest region, past the edges and the host's own rule")
+    func moveSkippingEdges() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        fixture.session.targetIndexForMove = { _, _ in 1 }
+
+        fixture.overlayWindow.keyDown(with: try keyEvent(.rightArrow))
+        #expect(fixture.session.highlightedTargetIndex == 1)
+        fixture.overlayWindow.keyDown(with: try keyEvent(.rightArrow, modifierFlags: .command))
+        #expect(fixture.session.highlightedTargetIndex == 2)
+        fixture.overlayWindow.keyDown(with: try keyEvent(KeyStroke("h"), modifierFlags: .command))
+        #expect(fixture.session.highlightedTargetIndex == 0)
+        fixture.overlayWindow.keyDown(with: try keyEvent(.leftArrow, modifierFlags: .command))
+        #expect(fixture.session.highlightedTargetIndex == 0)
+    }
+
+    @MainActor
+    @Test("Without a rule of the host's an edge can be the nearest target")
+    func moveToNearestEdge() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.session.move(.left, skippingEdges: false)
+        #expect(fixture.session.highlightedTargetIndex == 3)
+    }
+
+    @MainActor
+    @Test("The highlight stays where it is when the host's rule names nothing, or a target that is gone")
+    func moveNowhere() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.session.targetIndexForMove = { _, _ in nil }
+        fixture.session.move(.right, skippingEdges: false)
+        #expect(fixture.session.highlightedTargetIndex == 0)
+
+        fixture.rightView.removeFromSuperview()
+        fixture.session.targetIndexForMove = { _, _ in 2 }
+        fixture.session.move(.right, skippingEdges: false)
+        #expect(fixture.session.highlightedTargetIndex == 0)
+    }
+
+    @MainActor
+    @Test("From a target that is gone, any arrow key goes to the first region that is left", arguments: MoveDirection.allCases)
+    func moveFromLostTarget(direction: MoveDirection) {
+        let fixture = PresentedOverlay(initialTargetIndex: 1)
+        defer { fixture.tearDown() }
+        fixture.session.targetIndexForMove = { _, _ in 3 }
+
+        fixture.leftView.removeFromSuperview()
+        fixture.session.move(direction, skippingEdges: false)
+        #expect(fixture.session.highlightedTargetIndex == 2)
+        #expect(fixture.highlightView.highlight != nil)
+
+        fixture.rightView.removeFromSuperview()
+        fixture.session.move(direction, skippingEdges: false)
+        #expect(fixture.session.highlightedTargetIndex == 2)
+    }
+
+    // MARK: - Pointer
+
+    /// Points of the overlay window, which begins 10 points left of and below the covered one.
+    private static let pointInLeftPane = NSPoint(x: 110, y: 160)
+    private static let pointInRightPane = NSPoint(x: 340, y: 160)
+    private static let pointNearDivider = NSPoint(x: 230, y: 160)
+    private static let pointOutside = NSPoint(x: 340, y: 316)
+
+    @MainActor
+    @Test("The highlight follows the pointer, edges first, and stays when there is no target under it")
+    func pointerMoves() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        for (point, expectedIndex) in [
+            (Self.pointInRightPane, 2),
+            (Self.pointNearDivider, 1),
+            (Self.pointInLeftPane, 0),
+            (Self.pointOutside, 0),
+        ] {
+            fixture.overlayWindow.mouseMoved(with: try mouseEvent(.mouseMoved, at: point))
+            #expect(fixture.session.highlightedTargetIndex == expectedIndex)
+        }
+    }
+
+    @MainActor
+    @Test("Pressing highlights the target under the pointer, and releasing on it picks it")
+    func click() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.highlightView.mouseDown(with: try mouseEvent(.leftMouseDown, at: Self.pointInRightPane))
+        #expect(fixture.session.highlightedTargetIndex == 2)
+        #expect(fixture.highlightView.isPressed)
+        #expect(fixture.results == [])
+
+        fixture.highlightView.mouseUp(with: try mouseEvent(.leftMouseUp, at: Self.pointInRightPane))
+        #expect(fixture.results == [2])
+    }
+
+    @MainActor
+    @Test("Dragging changes no target; released elsewhere the press comes to nothing, and the overlay waits on")
+    func dragAway() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.highlightView.mouseDown(with: try mouseEvent(.leftMouseDown, at: Self.pointInLeftPane))
+        fixture.highlightView.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: Self.pointInRightPane))
+        #expect(fixture.session.highlightedTargetIndex == 0)
+        #expect(!fixture.highlightView.isPressed)
+        fixture.overlayWindow.keyDown(with: try keyEvent(.rightArrow))
+        #expect(fixture.session.highlightedTargetIndex == 0)
+
+        fixture.highlightView.mouseUp(with: try mouseEvent(.leftMouseUp, at: Self.pointInRightPane))
+        #expect(fixture.results == [])
+        #expect(fixture.session.highlightedTargetIndex == 0)
+
+        fixture.overlayWindow.keyDown(with: try keyEvent(.rightArrow))
+        #expect(fixture.session.highlightedTargetIndex == 2)
+    }
+
+    @MainActor
+    @Test("Dragged back onto its target, a press counts again")
+    func dragAwayAndBack() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.highlightView.mouseDown(with: try mouseEvent(.leftMouseDown, at: Self.pointInLeftPane))
+        fixture.highlightView.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: Self.pointInRightPane))
+        fixture.highlightView.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: Self.pointInLeftPane))
+        #expect(fixture.highlightView.isPressed)
+        fixture.highlightView.mouseUp(with: try mouseEvent(.leftMouseUp, at: Self.pointInLeftPane))
+        #expect(fixture.results == [0])
+    }
+
+    @MainActor
+    @Test("A press on no target picks nothing, wherever it is released")
+    func pressOutside() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.highlightView.mouseDown(with: try mouseEvent(.leftMouseDown, at: Self.pointOutside))
+        #expect(!fixture.highlightView.isPressed)
+        fixture.highlightView.mouseUp(with: try mouseEvent(.leftMouseUp, at: Self.pointInLeftPane))
+        #expect(fixture.results == [])
+    }
+
+    @MainActor
+    @Test("A press on a target that disappears before the release picks nothing")
+    func pressedTargetDisappears() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.highlightView.mouseDown(with: try mouseEvent(.leftMouseDown, at: Self.pointInLeftPane))
+        fixture.leftView.removeFromSuperview()
+        fixture.highlightView.mouseUp(with: try mouseEvent(.leftMouseUp, at: Self.pointInLeftPane))
+        #expect(fixture.results == [])
+        #expect(!fixture.highlightView.isPressed)
+    }
+
+    @MainActor
+    @Test("A press the system takes back picks nothing")
+    func pressCancelledBySystem() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        fixture.highlightView.mouseDown(with: try mouseEvent(.leftMouseDown, at: Self.pointInLeftPane))
+        fixture.highlightView.mouseCancelled(with: try mouseEvent(.leftMouseUp, at: Self.pointInLeftPane))
+        #expect(!fixture.highlightView.isPressed)
+        fixture.highlightView.mouseUp(with: try mouseEvent(.leftMouseUp, at: Self.pointInLeftPane))
+        #expect(fixture.results == [])
+    }
+
+    @MainActor
+    @Test("The overlay takes the first click, and keeps every mouse event from the window below")
+    func overlayTakesMouseEvents() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+        let frameView = try #require(fixture.highlightView.superview)
+
+        for point in [Self.pointInLeftPane, Self.pointNearDivider, Self.pointOutside, NSPoint(x: 1, y: 1)] {
+            let isHighlightViewHit = frameView.hitTest(point) === fixture.highlightView
+            #expect(isHighlightViewHit)
+        }
+        #expect(fixture.highlightView.acceptsFirstMouse(for: nil))
+        #expect(!fixture.overlayWindow.ignoresMouseEvents)
+        // What nobody handles, such as a right click or a scroll, ends here.
+        let hasResponderBeyondWindow = fixture.overlayWindow.nextResponder != nil
+        #expect(!hasResponderBeyondWindow)
+    }
+
+    // MARK: - Ways to end without a pick
+
+    /// One row of the proposal's table of cancellations each.
+    enum Cancellation: CaseIterable {
+        case escapeKey
+        case cancelMethod
+        case anotherOverlayOverTheWindow
+        case appResigningActive
+        case menuTracking
+        case anotherWindowBecomingKey
+        case coveredWindowBecomingKeyAgain
+        case coveredWindowClosing
+        case coveredWindowMiniaturizing
+        case coveredWindowOrderedOut
+        case taskCancellation
+    }
+
+    @MainActor
+    @Test("Each of these ends the selection with nothing and takes the overlay down", .timeLimit(.minutes(1)), arguments: Cancellation.allCases)
+    func cancellation(_ cancellation: Cancellation) async throws {
+        let (host, rootView) = makeHost()
+        defer { host.tearDown() }
+        let overlay = makeOverlay(in: rootView)
+        let selection = Task { await overlay.selectTarget(in: host.window) }
+        let overlayWindow = try await presentedOverlayWindow(over: host.window)
+        let notificationCenter = NotificationCenter.default
+        var secondSelection: Task<Int?, Never>?
+
+        switch cancellation {
+        case .escapeKey:
+            overlayWindow.keyDown(with: try keyEvent(.escape))
+        case .cancelMethod:
+            overlay.cancel()
+        case .anotherOverlayOverTheWindow:
+            // Of another type, so that nothing generic can be keeping track.
+            let secondOverlay = NavigationOverlay(
+                targets: [NavigationOverlayTarget(id: 1, views: [rootView], accessibilityLabel: "Window")],
+                accessibilityTitle: "Choose something else"
+            )
+            secondSelection = Task { await secondOverlay.selectTarget(in: host.window) }
+        case .appResigningActive:
+            notificationCenter.post(name: NSApplication.didResignActiveNotification, object: NSApplication.shared)
+        case .menuTracking:
+            notificationCenter.post(name: NSMenu.didBeginTrackingNotification, object: NSMenu())
+        case .anotherWindowBecomingKey:
+            let (otherHost, _) = makeHost()
+            defer { otherHost.tearDown() }
+            notificationCenter.post(name: NSWindow.didBecomeKeyNotification, object: otherHost.window)
+        case .coveredWindowBecomingKeyAgain:
+            notificationCenter.post(name: NSWindow.didBecomeKeyNotification, object: overlayWindow)
+            notificationCenter.post(name: NSWindow.didBecomeKeyNotification, object: host.window)
+        case .coveredWindowClosing:
+            host.window.close()
+        case .coveredWindowMiniaturizing:
+            notificationCenter.post(name: NSWindow.didMiniaturizeNotification, object: host.window)
+        case .coveredWindowOrderedOut:
+            // The window of a test is never on screen, as one that was just ordered out.
+            notificationCenter.post(name: NSWindow.didChangeOcclusionStateNotification, object: host.window)
+        case .taskCancellation:
+            selection.cancel()
+        }
+
+        try await requireOverlayIsDown(overlayWindow)
+        #expect(await selection.value == nil)
+
+        if let secondSelection {
+            let secondOverlayWindow = try await presentedOverlayWindow(over: host.window)
+            secondOverlayWindow.keyDown(with: try keyEvent(.returnKey))
+            #expect(await secondSelection.value == 1)
+        }
+    }
+
+    @MainActor
+    @Test("Further reasons to end, after the first, change nothing")
+    func endingTwice() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: NSMenu())
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApplication.shared)
+        fixture.overlayWindow.cancelOperation(nil)
+        fixture.session.confirm()
+        #expect(fixture.results == [nil])
+    }
+
+    @MainActor
+    @Test("A task that was cancelled before never shows an overlay, and leaves the one that is up alone", .timeLimit(.minutes(1)))
+    func taskCancelledBefore() async throws {
+        let (host, rootView) = makeHost()
+        defer { host.tearDown() }
+        let overlay = makeOverlay(in: rootView)
+        let selection = Task { await overlay.selectTarget(in: host.window) }
+        let overlayWindow = try await presentedOverlayWindow(over: host.window)
+
+        let cancelledSelection = Task { await overlay.selectTarget(in: host.window) }
+        cancelledSelection.cancel()
+        for _ in 0..<100 {
+            await Task.yield()
+        }
+        try #require(host.window.childWindows == [overlayWindow])
+        #expect(await cancelledSelection.value == nil)
+
+        overlayWindow.keyDown(with: try keyEvent(.returnKey))
+        #expect(await selection.value == "left")
+    }
+
+    @MainActor
+    @Test("An overlay that came up in the background takes the keyboard from its window instead of ending")
+    func coveredWindowBecomingKeyFirst() {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        // As when the app is activated. The overlay has not been key yet.
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: fixture.host.window)
+        #expect(fixture.results == [])
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: fixture.overlayWindow)
+        #expect(fixture.results == [])
+    }
+
+    @MainActor
+    @Test("Overlays over two windows do not end each other by themselves")
+    func overlaysOverTwoWindows() {
+        let firstFixture = PresentedOverlay()
+        defer { firstFixture.tearDown() }
+        let secondFixture = PresentedOverlay()
+        defer { secondFixture.tearDown() }
+
+        secondFixture.session.confirm()
+        #expect(firstFixture.results == [])
+        #expect(secondFixture.results == [0])
+    }
+
+    // MARK: - After the selection
+
+    @MainActor
+    @Test("The covered window keeps its first responder throughout")
+    func firstResponderIsKept() throws {
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300))
+        defer { host.tearDown() }
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 300))
+        let rootView = NSView()
+        host.host(rootView)
+        rootView.addSubview(textView)
+        #expect(host.window.makeFirstResponder(textView))
+        let session = NavigationOverlaySession(
+            targets: [NavigationOverlayTarget(id: 0, views: [textView], accessibilityLabel: "Text")],
+            initialTargetIndex: 0,
+            accessibilityTitle: "Choose where to open"
+        )
+
+        session.present(over: host.window) { _ in }
+        #expect(host.window.firstResponder === textView)
+        session.confirm()
+        #expect(host.window.firstResponder === textView)
+    }
+
+    @MainActor
+    @Test("The covered window becomes key again if the overlay was, and only then", arguments: [true, false])
+    func keyWindowIsHandedBack(overlayIsKey: Bool) throws {
+        let parentWindow = KeyRecordingWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        parentWindow.isReleasedWhenClosed = false
+        let overlayWindow = NavigationOverlayWindow(title: "Choose where to open")
+        overlayWindow.present(over: parentWindow)
+        #expect(parentWindow.makeKeyCount == 0)
+
+        overlayWindow.dismiss(returningKeyStatus: overlayIsKey)
+        #expect(parentWindow.makeKeyCount == (overlayIsKey ? 1 : 0))
+        #expect(parentWindow.childWindows?.isEmpty ?? true)
+    }
+
+    @MainActor
+    @Test("A selection holds on to its overlay and window until it ends, and lets go of them then", .timeLimit(.minutes(1)))
+    func lifetimes() async throws {
+        weak var overlay: NavigationOverlay<String>?
+        weak var window: NSWindow?
+        weak var overlayWindow: NavigationOverlayWindow?
+        let selection: Task<String?, Never>
+        do {
+            let (host, rootView) = makeHost()
+            let newOverlay = makeOverlay(in: rootView)
+            overlay = newOverlay
+            window = host.window
+            selection = Task { await newOverlay.selectTarget(in: host.window) }
+            overlayWindow = try await presentedOverlayWindow(over: host.window)
+        }
+        #expect(overlay != nil)
+
+        autoreleasepool { window?.close() }
+        try await requireOverlayIsDown(overlayWindow)
+        #expect(await selection.value == nil)
+        // The task lets go of what it captured a moment after it has its value.
+        for _ in 0..<100 where window != nil || overlay != nil {
+            await Task.yield()
+        }
+        #expect(overlay == nil)
+        #expect(window == nil)
+    }
+
     // MARK: - Public entry point
+
+    @MainActor
+    @Test("The host's rule for the arrow keys goes by identifiers; an unknown one moves nothing", .timeLimit(.minutes(1)))
+    func targetIdentifierForMove() async throws {
+        let (host, rootView) = makeHost()
+        defer { host.tearDown() }
+        let overlay = makeOverlay(in: rootView)
+        var moves: [String] = []
+        overlay.targetIdentifierForMove = { direction, current in
+            moves.append("\(direction) from \(current)")
+            return switch direction {
+            case .down: "right"
+            case .up: "unknown"
+            case .left, .right: nil
+            }
+        }
+        let selection = Task { await overlay.selectTarget(in: host.window) }
+        let overlayWindow = try await presentedOverlayWindow(over: host.window)
+
+        for keyStroke in [KeyStroke.rightArrow, .downArrow, .upArrow] {
+            overlayWindow.keyDown(with: try keyEvent(keyStroke))
+        }
+        overlayWindow.keyDown(with: try keyEvent(.returnKey))
+        #expect(await selection.value == "right")
+        #expect(moves == ["right from left", "down from left", "up from right"])
+    }
+
+    @MainActor
+    @Test("The same overlay can be used again after a selection", .timeLimit(.minutes(1)))
+    func selectingAgain() async throws {
+        let (host, rootView) = makeHost()
+        defer { host.tearDown() }
+        let overlay = makeOverlay(in: rootView)
+
+        for (keyStrokes, expectedIdentifier) in [
+            ([KeyStroke.escape], nil),
+            ([.rightArrow, .returnKey], "right"),
+            ([.returnKey], "left"),
+        ] as [([KeyStroke], String?)] {
+            let selection = Task { await overlay.selectTarget(in: host.window) }
+            let overlayWindow = try await presentedOverlayWindow(over: host.window)
+            for keyStroke in keyStrokes {
+                overlayWindow.keyDown(with: try keyEvent(keyStroke))
+            }
+            #expect(await selection.value == expectedIdentifier)
+        }
+    }
 
     @MainActor
     @Test("The initial target is highlighted, or the first one when none is named", arguments: [
@@ -651,6 +1309,41 @@ struct NavigationOverlayTests {
 
         #expect(await overlay.selectTarget(in: host.window) == nil)
         #expect(host.window.childWindows?.isEmpty ?? true)
+    }
+
+    /// Two panes side by side, "left" and "right", in a 400 × 300 view.
+    @MainActor
+    private func makeOverlay(in rootView: NSView) -> NavigationOverlay<String> {
+        let leftView = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 300))
+        let rightView = NSView(frame: NSRect(x: 200, y: 0, width: 200, height: 300))
+        rootView.addSubview(leftView)
+        rootView.addSubview(rightView)
+        return NavigationOverlay(
+            targets: [
+                NavigationOverlayTarget(id: "left", views: [leftView], accessibilityLabel: "Left Pane"),
+                NavigationOverlayTarget(id: "right", views: [rightView], accessibilityLabel: "Right Pane"),
+            ],
+            accessibilityTitle: "Choose where to open"
+        )
+    }
+
+    /// Waits for the task that asked for the selection to get its turn.
+    @MainActor
+    private func presentedOverlayWindow(over window: NSWindow) async throws -> NavigationOverlayWindow {
+        while window.childWindows?.isEmpty ?? true {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+        return try #require(window.childWindows?.first as? NavigationOverlayWindow)
+    }
+
+    /// Waiting for the value of a selection that does not end would hang the run, so this comes first.
+    @MainActor
+    private func requireOverlayIsDown(_ overlayWindow: NavigationOverlayWindow?) async throws {
+        for _ in 0..<1000 where overlayWindow?.parent != nil {
+            await Task.yield()
+        }
+        try #require(overlayWindow?.parent == nil)
     }
 
     @MainActor

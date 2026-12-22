@@ -76,7 +76,7 @@ Machina 是看反汇编、引用和类型的工具，同时开三四个分栏对
 
 - **一次选择，恰好一个结果**：入口是 `async` 函数，返回选中的目标；取消、App 失活、菜单打开、父窗口关闭、调用方的 `Task` 被取消，都返回 `nil`。
 - **同一个窗口同时只有一个浮层**：再开一个时，前一个先以取消结束。
-- **鼠标**：移动时高亮跟到指针下的目标，移到空处保持原高亮；按下时高亮加深，在同一目标上松开才算选中，拖到别处松开则恢复原状、继续等待。Xcode 不看松开的位置，这里照按钮的习惯改了。
+- **鼠标**：移动时高亮跟到指针下的目标，移到空处保持原高亮；按下时高亮加深，拖出时变回、拖回再加深，在同一目标上松开才算选中，在别处松开则继续等待。Xcode 不看松开的位置，这里照按钮的习惯改了。
 - **键盘**：与 Xcode 一致。默认高亮在焦点分栏，所以直接按 Return 就是「在当前分栏打开」。
 - **选完之后**：浮层关闭，父窗口重新成为 key window，原来的 first responder 不变。
 - **减弱动态效果**：系统开启「减弱动态效果」时，高亮直接跳到位，不做移动动画。
@@ -378,9 +378,16 @@ enum NavigationOverlayGeometry {
 | Esc、`cancel()`、同窗口开了新浮层 | 会话自己 |
 | App 失活 | `NSApplication.didResignActiveNotification` |
 | 菜单开始跟踪 | `NSMenu.didBeginTrackingNotification` |
-| 别的窗口成为 key | `NSWindow.didBecomeKeyNotification` |
+| 别的窗口成为 key，父窗口自己重新成为 key 也算 | `NSWindow.didBecomeKeyNotification` |
 | 父窗口关闭或最小化 | `NSWindow.willCloseNotification`、`didMiniaturizeNotification` |
+| 父窗口被 `orderOut`，它没有自己的通知 | `NSWindow.didChangeOcclusionStateNotification` 时已不可见 |
 | 调用方 `Task` 取消 | `withTaskCancellationHandler` |
+
+App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口先成为 key 时，浮层把 key 接过来，不算取消。
+
+**按键细则**：⌃ 或 ⌥ 加 `hjkl` 不移动，只吃掉；方向键、Return、Esc 不看这两个修饰键，因为用户可能还按着唤出浮层的组合键。按住不放产生的重复 Return 不算确认。⌘. 等同 Esc。
+
+**目标失效的刷新**：听父窗口的 `NSWindow.didUpdateNotification` 重算高亮，结果没变就不动图层。
 
 **测试约束**：macOS 27.2 上，`swift test` 的进程一旦处理窗口事件就会被系统以退出码 0 结束，所以测试不投递真实鼠标键盘事件，直接调会话的内部方法（`move(_:skippingEdges:)`、`highlightTarget(at:)`、`press()`、`release(at:)`、`confirm()`），并检查输出里有汇总行。
 
@@ -430,11 +437,11 @@ enum NavigationOverlayGeometry {
    - 行为：浮层盖住父窗口并随它缩放；浮层能成为 key 而父窗口仍是 main；插入条两端有圆点和对比描边，分栏高亮没有；提示文字为空时不显示胶囊；提示胶囊超出浮层时推回来；减弱动态效果时没有移动动画；VoiceOver 标题随高亮更新
    - 验收：示例 App 带 `-IDEKitExampleState region` 与 `edge` 各启动一次并截图，浅色、深色各一遍 → 高亮、插入条、圆点、胶囊与「界面原型图」一致，插入条的描边在深色下为黑、浅色下为白
    - 证据：`queued-build swift test` 两种 trait 配置都退出码 0，各 119 个测试通过，零警告。截图四张：分栏高亮为淡强调色加 2 pt 边框与 "Open in Editor"；插入条压在分割线中线上、两端有圆点、写着 "Open in New Editor"，描边深色下为黑、浅色下为白；分栏高亮没有描边
-6. **选择的完整流程** —— `NavigationOverlay.swift`、`NavigationOverlaySession.swift`
+6. **[完成] 选择的完整流程** —— `NavigationOverlay.swift`、`NavigationOverlaySession.swift`
    - 依赖：步骤 5
    - 行为：Return 返回当前高亮；Esc 返回 `nil`；`hjkl` 与方向键等价；按住 ⌘ 跳过插入位置；在同一目标上松开鼠标才算选中；取消路径表的每一行都返回 `nil`；同一窗口再开一个时前一个返回 `nil`；结束后父窗口重新成为 key、first responder 不变；结果只回报一次
    - 验收：`queued-build swift test --filter NavigationOverlayTests` 在两种 trait 配置下各跑一次 → 退出码 0、零警告、有汇总行
-   - 证据：（实现时填）
+   - 证据：`queued-build swift test --filter NavigationOverlayTests` 两种 trait 配置都退出码 0，`Test run with 72 tests in 1 suite passed`；全套各 150 个通过，零警告。示例 App 两个状态在后台启动 4 秒后浮层仍在，没有误取消。要你看：见检查点 C1
 7. **编辑区入口与文档** —— `NavigationOverlay+EditorPane.swift`、演示页、指南、回归契约、索引
    - 依赖：步骤 2、6
    - 行为：便捷入口列出的目标与 `EditorLayout.paneTargets` 一致；取不到视图的分栏不出现在浮层里；浮层开着时分栏视图被移出窗口，它不再可选
@@ -472,3 +479,5 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 | 2026-12-22 | 形状枚举提到顶层，叫 `NavigationOverlayTargetShape`，原名留作 typealias | 嵌在泛型结构体里会随标识类型各不相同，非泛型的几何与会话收不了 |
 | 2026-12-22 | 示例 App 不必先复制成名为 `IDEKit` 的目录 | 实测从工作树直接构建成功；UIFoundation 的示例工程有这个限制，是因为它按 `../../UIFoundation` 引用 |
 | 2026-12-22 | 对比描边画成垫在后面、大 1 pt 的同形状，圆点用 `CALayer` 加圆角 | 直接描边会有线横穿圆点与插入条相接的地方 |
+| 2026-12-22 | 父窗口被 `orderOut` 也算取消 | 子窗口会跟着消失，不处理的话调用方永远等不到结果 |
+| 2026-12-22 | ⌃ 或 ⌥ 加 `hjkl` 不移动 | 这类组合是别的命令，误触会挪动高亮 |
