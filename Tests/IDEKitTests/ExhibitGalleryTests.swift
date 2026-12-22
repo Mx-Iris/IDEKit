@@ -646,6 +646,23 @@ private final class SizeDependentContentViewController: ContentViewController {
     }
 }
 
+/// Content that scrolls the page when it is first laid out, as a text view does to show its selection.
+private final class ScrollingContentViewController: ContentViewController {
+    private var targetPosition: CGFloat?
+
+    init(targetPosition: CGFloat) {
+        super.init()
+        self.targetPosition = targetPosition
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        guard let targetPosition else { return }
+        self.targetPosition = nil
+        view.enclosingScrollView?.contentView.scroll(to: NSPoint(x: 0, y: targetPosition))
+    }
+}
+
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
@@ -2099,6 +2116,28 @@ extension ExhibitGalleryTests {
         }
 
         // MARK: Hosts that change the page while it is laid out
+
+        @Test(
+            "Where content scrolls to while the page is laid out there are cards, also when heights change with it",
+            arguments: [100, 300] as [CGFloat]
+        )
+        func contentThatScrollsWhileLaidOut(height: CGFloat) throws {
+            gallery.exhibits = (0 ..< 30).map { identifier in
+                exhibit(identifier, estimatedContentHeight: 100) {
+                    switch identifier {
+                    case 1: ScrollingContentViewController(targetPosition: 2000)
+                    case 2: ContentViewController(height: height)
+                    default: ContentViewController()
+                    }
+                }
+            }
+            showGallery()
+            // The card is at 1918 as long as card 2 is as high as estimated.
+            #expect(try offset(ofCard: 12) == -82)
+            for identifier in 12 ... 15 {
+                #expect(gallery.contentViewController(for: identifier) != nil)
+            }
+        }
 
         @Test("A card that the host takes away while it makes the controls of its header does not stay on the page")
         func removalWhileMakingHeaderControls() {

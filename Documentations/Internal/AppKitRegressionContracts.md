@@ -87,6 +87,7 @@
 - **滚动目标在一次布局结束时才定案**（`ScrollTarget.outcome`、`scrollTargetDidReachLayout()`）：每一趟都从布局开始时的位置重新算。第一趟里内容的高度还是估计的，那时就定下「要不要居中、要不要动画」，等真实高度到位就错了。（`centeredIfNeededInContentOfUnknownHeight`、`animatedScrollIntoContentOfUnknownHeight`）
 - **End 键设滚动目标，不直接滚到底**：末尾的卡片上屏之后才报出真实高度，直接滚会停在离页尾还差一截的地方。（`scrollingToEndOfUnknownHeights`）
 - **宿主的代码跑过之后，要按标识重新取一次 `Exhibit`**（`makeCard(for:)`、`addContent(to:)`、`updateCard(_:)`、`showFloatingHeader()`）：建控件、建内容、输入框失去焦点时，宿主都可能重设 `exhibits`。沿用事先取出的值，会把新标题写回旧的，或留下一张已经移除的卡片。（`removalWhileMakingHeaderControls`、`changedValuesWhileMakingCards`、`changedValuesWhileMakingFloatingHeader`、`changedValuesWhileCollapsing`）
+- **布局途中要留意内容自己滚动了页面**（`layoutPage()` 里对 `viewportTop` 的比较）：文本视图会滚到选区，而布局途中的滚动通知是被忽略的。不比较这一下，新露出的位置就没有卡片，或者下一趟又滚回原处。有滚动目标时以目标为准。（`contentThatScrollsWhileLaidOut`）
 - **卡片没动时不要设滚动位置**（`scrollPosition(from:in:)` 返回 `nil`）：否则用户把页面拉过头时，回弹会被打断、直接跳回。这一条没有测试，要用触控板试。
 
 **卡片**

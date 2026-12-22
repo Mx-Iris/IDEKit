@@ -98,3 +98,16 @@
 | EG-R2-3 | `Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift` | 内容自己发起的「滚到可见」不避开浮动标题 | **不修** | 问题属实（探针：目标行正好贴着视口顶），但 AppKit 经私有的 `_scrollRectToVisible:fromView:` 逐级传到 clip view，没有公开的拦截点。指南第 5 节写明改调画廊的 `scrollToVisible(_:inExhibit:)` 与剩下的限制，记入提案后续项 | 2026-12-22 |
 | EG-R2-4 | 同上 | 输入框拒绝结束编辑时焦点交不出去，标题栏仍被隐藏 | 已修 | 被拒绝时用 `endEditing(for: nil)` 强制结束再接管；回归测试：`focusInTextFieldThatRefuses` | 2026-12-22 |
 | EG-R2-5 | 同上 | 无障碍列表只含已建视图的卡片，听不出后面还有 | **不修** | 缺 VoiceOver 实测，读不出实际影响；并入检查点 C1，记入提案后续项 | 2026-12-22 |
+
+## 2026-12-22 — `draft-exhibit-gallery` 第 3 轮（终轮）独立审查
+
+> 注：本轮为最后一轮，以下修复带回归测试并在双构型下全量通过，但没有再审过。
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| EG-R3-1 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` | 内容在画廊布局途中自己滚动页面时，新露出的位置没有卡片，或被下一趟滚回原处 | 已修（未复审） | 每趟比较滚动前后的视口位置，变了就从新位置接着排；有滚动目标时以目标为准。回归测试：`contentThatScrollsWhileLaidOut` | 2026-12-22 |
+| EG-R3-2 | `Sources/IDEKit/Gallery/Exhibit.swift`、`Documentations/Guides/ExhibitGallery.md` | 卡片与浮动标题的两份控件不会自动同步，文档没有说明 | 已修（未复审） | 写进文档注释与指南第 7 节：显示状态的控件要自己跟着模型变。不加刷新接口：控件由宿主建，宿主可以自己观察模型 | 2026-12-22 |
+| EG-R3-3 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` | 输入框不肯交出焦点时，点别的卡片仍会选中、双击仍会打开 | 已修（未复审） | 焦点交不出来就不处理这次点击；回归测试：`clickWhileTextFieldRefuses` | 2026-12-22 |
+| EG-R3-4 | `Documentations/Evolutions/draft-exhibit-gallery.md` | 步骤 6 的证据停在审查修复之前 | 已修 | 注明以「实测结果」为准，并填写最终数字 | 2026-12-22 |
+| EG-R3-5 | 同上 | 改动地图漏列示例 App 与索引的几个文件 | 已修 | 补齐 | 2026-12-22 |
+| EG-R3-6 | 同上 | 推给检查点 C1 的项目没有写进它的验收清单 | 已修 | 补上触控板滚动、前台选中环、VoiceOver 与触控屏 | 2026-12-22 |

@@ -19,7 +19,9 @@ public struct Exhibit<Identifier: Hashable>: Identifiable {
     /// Controls at the trailing end of the header, made once per header view.
     ///
     /// A card has a second header view while its header floats at the top of the page, so return new
-    /// views from every call. Their size comes from their constraints or intrinsic size.
+    /// views from every call. Nothing keeps the two sets alike, and setting `exhibits` again makes no new
+    /// ones: a control that shows a state has to follow the host's model by itself. Their size comes from
+    /// their constraints or intrinsic size.
     public var makeHeaderControls: @MainActor () -> [NSView]
 
     /// The card's content, made when the card first shows expanded and again after it was dropped.

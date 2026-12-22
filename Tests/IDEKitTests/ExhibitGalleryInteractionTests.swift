@@ -380,6 +380,22 @@ extension ExhibitGalleryTests {
             #expect(log.openedIdentifiers.isEmpty)
         }
 
+        @Test("A click selects and opens nothing while a text field refuses to give up the focus")
+        func clickWhileTextFieldRefuses() throws {
+            showGallery()
+            let textField = try content(of: 1).textField
+            let delegate = RefusingDelegate()
+            textField.delegate = delegate
+            #expect(window.makeFirstResponder(textField))
+            textField.currentEditor()?.insertText("text")
+
+            try clickHeader(ofCard: 2)
+            try clickHeader(ofCard: 2, clickCount: 2)
+            #expect(isEditing(textField))
+            #expect(gallery.selectedExhibitIdentifiers == [1])
+            #expect(log.openedIdentifiers.isEmpty)
+        }
+
         @Test("A double-click on a header selects the card and opens it")
         func doubleClick() throws {
             showGallery()

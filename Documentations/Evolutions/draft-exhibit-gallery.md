@@ -120,7 +120,10 @@ IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控�
 | 同上 · `SnippetViewController.swift` | 新增 | 只读代码的内容控制器：自己量高度，按可见区摆正文本 | 长文本内容的范例，指南引用它 | 4 |
 | `Documentations/Guides/ExhibitGallery.md` | 新增 | 使用指南，含「内容怎么报高度」「内容怎么只排可见部分」 | 宿主怎么接 | 6 |
 | `Documentations/Internal/AppKitRegressionContracts.md` | 修改 | 加「画廊布局」一节：多趟布局与循环保护、滚动锚定、不用响应式滚动 | 看着能简化、其实不能 | 6 |
-| `Documentations/README.md`、`Documentations/Evolutions/README.md` | 修改 | 登记指南与提案 | 索引 | 6 |
+| `Examples/IDEKitExample/IDEKitExample/Catalog/DemoCatalog.swift` | 修改 | 登记画廊页 | 示例入口 | 4 |
+| `Examples/IDEKitExample/IDEKitExample/Browser/DemoSidebarViewController.swift` | 修改 | 载入行之后才禁止空选中 | 否则表格先自动选中第一页，把启动参数指定的状态用掉 | 4 |
+| `Examples/IDEKitExample/IDEKitExample/AppDelegate.swift` | 修改 | 加 Edit 菜单 | 让 ⌘A 与拷贝可用 | 6 |
+| `Documentations/README.md`、`Documentations/Evolutions/README.md`、`README.md`、`AGENTS.md` | 修改 | 登记指南与提案、能力清单、目录说明、示例的启动参数 | 索引 | 4–6 |
 
 ## 架构图
 
@@ -444,15 +447,26 @@ release note 写一句：新增代码片段画廊 `ExhibitGalleryViewController`
    - 依赖：步骤 5
    - 行为：调研里键盘表的每一行各有一个用例；⌘ 点折叠按钮作用于全部卡片；内容得到焦点时选中所在卡片且环变淡；双击标题栏与 Return 都触发 `onActivateExhibit`；点标题栏里的控件不改变选中；VoiceOver 能读到卡片标题与折叠状态
    - 验收：`queued-build swift test` 在两种 trait 配置下各跑一次 → 退出码 0、零警告、有汇总行
-   - 证据：`queued-build swift test` 两种 trait 配置都是退出码 0、三条汇总行齐全（2、251、87 个通过）、零警告。浅色、深色截图里折叠卡片的选中环两端是完整圆角。触控轻点、前台窗口的深色环与 VoiceOver 朗读要用户看，归检查点 C1
+   - 证据：`queued-build swift test` 两种 trait 配置都是退出码 0、三条汇总行齐全（2、251、87 个通过）、零警告；审查修复之后的结果见「实测结果」。浅色、深色截图里折叠卡片的选中环两端是完整圆角。触控轻点、前台窗口的深色环与 VoiceOver 朗读要用户看，归检查点 C1
 
 C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
-   - 验收：要你看：示例 App 的画廊页里滚动、折叠、全部折叠、键盘移动各试一次，标题栏不跳、长卡片滚动不卡
+   - 验收：要你看，在示例 App 的画廊页里各试一次：
+     - 用触控板滚过几张卡片，含惯性滚动与拉过头回弹：浮动标题跟手，五千行的卡片不卡
+     - 折叠、⌘ 点折叠按钮、Collapse All：被点的标题栏留在原地
+     - 点标题栏后用方向键、⇧、⌘A、Return：前台窗口里选中环是深色，换到别的 App 变淡
+     - VoiceOver：能读出卡片标题、是否展开，往后走到没加载的卡片时能不能继续
+     - 有触控屏时，轻点标题栏与浮动标题都能选中
    - 证据：（实现时填）
 
 ## 实测结果
 
-实现后填写。
+环境：macOS 27.2，Xcode 27。没有在 macOS 14 上跑过。
+
+- `queued-build swift test`（默认配置）与加 `--disable-default-traits`：都是退出码 0，三条汇总行齐全（2、265、87 个通过），零警告。
+- 示例 App 构建退出码 0。五千行的卡片停在中段时打印 `94 of 5000 lines laid out`。
+- 截图（浅色、深色）核对过默认页、长卡片中段、浮动标题与选中环，都在审查修复之前拍的；修复之后屏幕锁着，没有重拍。
+- 五千行卡片在调试构建里每次滚动平均 7 ms，最慢一次 194 ms，没有查是哪一步。
+- 没有验证、要用户看的：触控板惯性滚动与回弹、前台窗口的深色选中环、VoiceOver 朗读、触控屏轻点（检查点 C1）。
 
 ## 后续项
 
@@ -488,3 +502,8 @@ C1. **检查点：在一页里看完全部片段** —— 依赖：步骤 1–6
 | 2026-12-22 | 选中用 `mouseDown(with:)`，不用手势识别器 | 识别器松手才认定，也看不到浮动标题；触控由 AppKit 转成鼠标事件 |
 | 2026-12-22 | 标题浮动时，标题栏控件里的焦点交给页面 | 两份控件是不同的视图，转交会丢正在输入的文字 |
 | 2026-12-22 | 补 `preferredFirstResponder` | 文档视图不公开，宿主原本没有办法让用户一打开就用键盘 |
+| 2026-12-22 | 滚动目标等布局结束才定案，End 键也改成滚动目标 | 审查发现：第一趟里高度还是估计的，据此决定居中、动画或页尾都会错 |
+| 2026-12-22 | 宿主代码跑过之后按标识重新取 `Exhibit` | 审查发现：宿主在建控件、建内容途中重设 `exhibits` 时，旧值会写回标题栏 |
+| 2026-12-22 | 内容没处理的命令不作用于页面 | 审查发现：在内容里按 Return 会打开卡片 |
+| 2026-12-22 | 不加刷新标题栏控件的接口 | 控件由宿主建，宿主可以自己观察模型；写进指南 |
+| 2026-12-22 | 实现完成，待用户看过后收尾 | 使用指南与回归契约已同批写好；没有新术语 |

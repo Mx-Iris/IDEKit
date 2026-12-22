@@ -242,7 +242,8 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             clickedIdentifier = nil
         }
 
-        documentView.window?.makeFirstResponder(documentView)
+        // A text field with a value that is not valid keeps the focus. The user has to see to that first.
+        guard documentView.window?.makeFirstResponder(documentView) != false else { return true }
         let isExtending = event.modifierFlags.contains(.shift)
         let isToggling = event.modifierFlags.contains(.command)
         guard let clickedIdentifier else {
@@ -646,12 +647,13 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         }
         isContinuingLayout = false
 
-        let scrollStart = takeScrollStart()
+        var scrollStart = takeScrollStart()
         for passIndex in 0 ..< Self.maximumPassCount {
             // Content is host code, which may set other exhibits than the ones laid out here.
             let exhibits = exhibits
             let layout = updateDocumentSize()
             scroll(from: scrollStart, in: layout)
+            let viewportTop = viewport.lowerBound
             showCards(with: layout)
             layOutContent()
 
@@ -660,7 +662,7 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
             var isInPlace = pageLayout != nil && isScrolled(from: scrollStart, in: layout)
             if isInPlace || passIndex == Self.maximumPassCount - 1 {
                 reportVisibleRects()
-                isInPlace = isInPlace && pageLayout != nil
+                isInPlace = isInPlace && pageLayout != nil && isScrolled(from: scrollStart, in: layout)
             }
             placedPage = PlacedPage(
                 layout: layout,
@@ -668,6 +670,12 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
                 visibleIndices: layout.indices(intersecting: viewport),
                 layoutComputationCount: layoutComputationCount
             )
+            // Content can scroll the page as well, a text view to its selection for one. It then goes on from
+            // there, unless there is a target, which comes first.
+            if scrollTarget == nil, viewport.lowerBound != viewportTop {
+                scrollStart = takeScrollStart()
+                isInPlace = false
+            }
             if isInPlace { break }
         }
 
