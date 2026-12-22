@@ -37,6 +37,11 @@ private final class FocusableContentViewController: NSViewController {
 private final class EventRecordingView: NSView {
     private(set) var keyDownCharacters: [String] = []
     private(set) var mouseDownCount = 0
+    private(set) var commands: [Selector] = []
+
+    override func doCommand(by selector: Selector) {
+        commands.append(selector)
+    }
 
     override func keyDown(with event: NSEvent) {
         keyDownCharacters.append(event.charactersIgnoringModifiers ?? "")
@@ -57,6 +62,11 @@ private final class EndEditingDelegate: NSObject, NSTextFieldDelegate {
     func controlTextDidEndEditing(_ notification: Notification) {
         handler()
     }
+}
+
+/// Keeps a text field from giving up the focus, as one with a value that is not valid does.
+private final class RefusingDelegate: NSObject, NSTextFieldDelegate {
+    func control(_ control: NSControl, textShouldEndEditing fieldEditor: NSText) -> Bool { false }
 }
 
 private final class NotificationCounter: NSObject {
@@ -558,6 +568,40 @@ extension ExhibitGalleryTests {
             #expect(log.openedIdentifiers.isEmpty)
         }
 
+        @Test("Commands that content passes on do not act on the page either")
+        func commandsFromContent() throws {
+            showGallery()
+            let recordingView = EventRecordingView()
+            gallery.view.nextResponder = recordingView
+            let focusableView = try content(of: 1).focusableView
+            #expect(window.makeFirstResponder(focusableView))
+
+            let commands = [
+                #selector(NSResponder.moveDown(_:)),
+                #selector(NSResponder.moveToEndOfParagraph(_:)),
+                #selector(NSResponder.insertNewline(_:)),
+            ]
+            for command in commands {
+                focusableView.doCommand(by: command)
+            }
+            #expect(recordingView.commands == commands)
+
+            let menuItem = NSMenuItem(title: "Select All", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
+            #expect(!documentView.validateUserInterfaceItem(menuItem))
+            focusableView.tryToPerform(#selector(NSResponder.selectAll(_:)), with: menuItem)
+
+            #expect(log.selections == [[1]])
+            #expect(log.expansions.isEmpty)
+            #expect(log.openedIdentifiers.isEmpty)
+        }
+
+        @Test("A page further down begins with lines that were on the one before, below the floating header")
+        func pageOverlap() {
+            showGallery()
+            // AppKit pages by the height of the viewport less this: the header, and what it leaves by itself.
+            #expect(gallery.scrollView.verticalPageScroll == 46)
+        }
+
         @Test("The card the arrow keys go to scrolls into view, also at the end of the page")
         func scrollingToSelection() throws {
             showGallery(cardCount: 20)
@@ -745,6 +789,20 @@ extension ExhibitGalleryTests {
 
             scroll(to: 5)
             #expect(isEditing(textField))
+            scroll(to: 100)
+            #expect(window.firstResponder === documentView)
+        }
+
+        @Test("A text field that refuses to end editing does not keep the focus in a header that is hidden")
+        func focusInTextFieldThatRefuses() throws {
+            showGallery(contentHeight: 1000)
+            let textField = try headerTextField(in: cardView(0).headerView)
+            let delegate = RefusingDelegate()
+            textField.delegate = delegate
+            #expect(window.makeFirstResponder(textField))
+            textField.currentEditor()?.insertText("text")
+            #expect(!window.makeFirstResponder(documentView))
+
             scroll(to: 100)
             #expect(window.firstResponder === documentView)
         }

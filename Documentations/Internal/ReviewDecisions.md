@@ -88,3 +88,13 @@
 | EG-R1-6 | 同上 | `scrollToVisible` 收到含 NaN 的矩形时进程崩溃（与 R1-1 同类） | 已修 | 位置或高度不是有限值的矩形直接忽略；`estimatedContentHeight` 与上报的高度原本就有防护。回归测试：`scrollingToRectThatIsNowhere` | 2026-12-22 |
 | EG-R1-7 | `Documentations/Evolutions/draft-exhibit-gallery.md` | 架构图仍写最多两趟布局 | 已修 | 改成现状 | 2026-12-22 |
 | EG-R1-8 | `Examples/IDEKitExample/IDEKitExample/Demos/SnippetViewController.swift` | 按字数乘字宽判断折行，对制表符与中日韩字符不成立 | 已修 | 含这些字符的行一律真排。探针对比系统整篇真排：760 pt 宽时旧写法少 1200 pt，改后一致。示例加了一张含制表符与中日韩字符的卡片，指南写明 | 2026-12-22 |
+
+## 2026-12-22 — `draft-exhibit-gallery` 第 2 轮独立审查
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| EG-R2-1 | `Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift` | 焦点在内容里时，内容没处理的命令与 ⌘A 仍作用于页面（按 Return 会打开卡片） | 已修 | 命令、Select All 与菜单校验都先看焦点是否在页面自己身上，不在就继续往上传；回归测试：`commandsFromContent` | 2026-12-22 |
+| EG-R2-2 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` | Page Down 没有为浮动标题留重叠，每翻一页漏 26 pt | 已修 | 反汇编确认翻页距离是可见高度减 `verticalPageScroll`（默认 10），改为再加标题栏高度；回归测试：`pageOverlap` | 2026-12-22 |
+| EG-R2-3 | `Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift` | 内容自己发起的「滚到可见」不避开浮动标题 | **不修** | 问题属实（探针：目标行正好贴着视口顶），但 AppKit 经私有的 `_scrollRectToVisible:fromView:` 逐级传到 clip view，没有公开的拦截点。指南第 5 节写明改调画廊的 `scrollToVisible(_:inExhibit:)` 与剩下的限制，记入提案后续项 | 2026-12-22 |
+| EG-R2-4 | 同上 | 输入框拒绝结束编辑时焦点交不出去，标题栏仍被隐藏 | 已修 | 被拒绝时用 `endEditing(for: nil)` 强制结束再接管；回归测试：`focusInTextFieldThatRefuses` | 2026-12-22 |
+| EG-R2-5 | 同上 | 无障碍列表只含已建视图的卡片，听不出后面还有 | **不修** | 缺 VoiceOver 实测，读不出实际影响；并入检查点 C1，记入提案后续项 | 2026-12-22 |

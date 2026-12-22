@@ -131,9 +131,12 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    /// Whether the page itself has the focus. What the content of a card has no use for comes up the responder
+    /// chain, too, but is not meant for the page.
+    private var isFirstResponder: Bool { window?.firstResponder === self }
+
     override func keyDown(with event: NSEvent) {
-        // What the content of a card has no use for is not meant for the page.
-        guard window?.firstResponder === self else {
+        guard isFirstResponder else {
             super.keyDown(with: event)
             return
         }
@@ -147,6 +150,10 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
     /// Commands that are not for the page go up the responder chain. `super` would beep where nothing takes
     /// them, before the key itself has been passed on.
     override func doCommand(by selector: Selector) {
+        guard isFirstResponder else {
+            nextResponder?.doCommand(by: selector)
+            return
+        }
         if responds(to: selector) {
             perform(selector, with: nil)
         } else if nextResponder?.tryToPerform(selector, with: nil) == true {
@@ -222,8 +229,13 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
         carryOut(.open)
     }
 
+    /// Also what the menu item sends, which finds the page when the content does not answer it.
     override func selectAll(_ sender: Any?) {
-        carryOut(.selectAll)
+        if isFirstResponder {
+            carryOut(.selectAll)
+        } else {
+            nextResponder?.tryToPerform(#selector(selectAll(_:)), with: sender)
+        }
     }
 
     // The keys that scroll. A scroll view does not take them for a page of its own accord: Page Up and
@@ -314,9 +326,10 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
     /// Takes the keyboard focus over from `view` or what is in it, before that is hidden or removed: AppKit
     /// would leave the focus to the window, and the keys of the page would stop working.
     func takeFocus(from view: NSView) {
-        if isFocus(in: view) {
-            window?.makeFirstResponder(self)
-        }
+        guard isFocus(in: view), let window, !window.makeFirstResponder(self) else { return }
+        // A text field can refuse to end editing, for a value that is not valid. The view goes all the same.
+        window.endEditing(for: nil)
+        window.makeFirstResponder(self)
     }
 
     // MARK: - Frames
@@ -365,6 +378,6 @@ final class ExhibitGalleryDocumentView: LayerBackedView {
 
 extension ExhibitGalleryDocumentView: NSUserInterfaceValidations {
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        item.action == #selector(selectAll(_:)) ? hasCards : true
+        item.action == #selector(selectAll(_:)) ? hasCards && isFirstResponder : true
     }
 }

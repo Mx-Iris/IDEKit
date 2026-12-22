@@ -100,4 +100,7 @@
 - **标题栏隐藏、内容拆掉之前先调 `takeFocus(from:)`**：AppKit 在有焦点的视图被隐藏或移除后把焦点留给窗口，画廊的方向键随即失灵。（`focusInHeaderThatStartsToFloat`、`focusInFloatingHeader`、`focusInRemovedContent`）
 - **窗口暂时持有焦点时不当作「离开了内容」**（`focusDidChange()` 里对 `focusedView` 的检查）：离开输入框的途中，焦点会先落到窗口上一瞬间。不挡住它，在同一段内容里换个输入框就会丢掉多选。（`focusInContent`）
 - **没用上的按键要交给 `super.keyDown(with:)`，`doCommand(by:)` 与 `insertText(_:)` 不调 `super`**：后两个的默认实现找不到接手的人就直接响提示音，上级视图没有机会处理。反过来，方向键没有引起变化也算处理过，否则在页面尽头按 ↓ 会响。（`otherKeys`）
+- **页面命令先看焦点是不是在页面自己身上**（`keyDown(with:)`、`doCommand(by:)`、`selectAll(_:)` 与菜单校验四处都要）：内容没处理的按键、命令和菜单动作都会沿响应链传到文档视图，少拦一处，在内容里按 Return 就会打开卡片。（`keysInContent`、`commandsFromContent`）
+- **`takeFocus(from:)` 被拒绝时用 `endEditing(for: nil)` 强制结束**：输入框的值不合法时会拒绝交出焦点，而它所在的标题栏照样要隐藏。（`focusInTextFieldThatRefuses`）
+- **`verticalPageScroll` 要加上标题栏的高度**：AppKit 翻一页的距离是可见高度减去它，默认只留 10 pt；浮动标题盖住 36 pt，不加就每翻一页漏读一两行。（`pageOverlap`）
 - **Page Up 与 Page Down 要自己转给滚动视图**：这两个键送来的是 `scrollPageUp(_:)` 与 `scrollPageDown(_:)`，`NSScrollView` 只认 `pageUp(_:)` 与 `pageDown(_:)`。（`scrollingKeys`）

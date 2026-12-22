@@ -385,6 +385,8 @@ public final class ExhibitGalleryViewController<ExhibitIdentifier: Hashable>: NS
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
         scrollView.backgroundColor = backgroundColor
+        // What stays on screen when paging. The floating header covers part of the next page, or did of the last.
+        scrollView.verticalPageScroll += Self.metrics.headerHeight
         scrollView.documentView = documentView
         documentView.layoutHandler = { [weak self] in
             self?.layoutPage()
