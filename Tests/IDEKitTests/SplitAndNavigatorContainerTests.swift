@@ -223,6 +223,18 @@ struct SplitAndNavigatorContainerTests {
             NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: SampleNavigatorPageController()),
         ])
         #expect(preConfiguredController.selectedTabIndex == 2)
+
+        // Out-of-bounds initialIndex falls back cleanly instead of leaving tabView and segmentedControl out of sync.
+        let outOfBoundsController = NavigatorTabViewController()
+        outOfBoundsController.setTabItems(
+            [
+                NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: SampleNavigatorPageController()),
+                NavigatorTabItem(normalImage: symbol, selectedImage: symbol, viewController: SampleNavigatorPageController()),
+            ],
+            initialIndex: 99
+        )
+        #expect(outOfBoundsController.selectedTabIndex == 0)
+        #expect(outOfBoundsController.segmentedControl.selectedSegment == 0)
     }
 
     @MainActor

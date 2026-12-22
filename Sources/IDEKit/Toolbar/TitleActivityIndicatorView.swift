@@ -302,7 +302,7 @@ public final class TitleActivityIndicatorView: NSControl {
             rotateIndeterminateSpinner(generation: rotationGeneration)
         }
         if isComplete != wasComplete {
-            isComplete ? playCompletion() : playRetraction(isDeterminate: !isIndeterminate)
+            isComplete ? playCompletion() : playRetraction()
         }
     }
 
@@ -373,7 +373,7 @@ public final class TitleActivityIndicatorView: NSControl {
         animate(iconLayer, keyPath: "opacity", to: 1, spring: Self.settleSpring, delay: Self.completionContentDelay)
     }
 
-    private func playRetraction(isDeterminate: Bool) {
+    private func playRetraction() {
         sequenceGeneration += 1
         let generation = sequenceGeneration
         guard showingCompletionContent || collapseCenter else { return }
@@ -387,7 +387,7 @@ public final class TitleActivityIndicatorView: NSControl {
             guard let self, self.sequenceGeneration == generation else { return }
             self.centerWasCollapsed = false
             self.animateShapeProgress(to: self.visual, spring: Self.valueSpring)
-            if isDeterminate, !self.isRollingBack {
+            if let currentFraction = self.fractionCompleted, currentFraction < 1, !self.isRollingBack {
                 self.rollBack()
             }
         }

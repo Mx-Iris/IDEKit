@@ -283,7 +283,8 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
         } else {
             fallbackIndex = min(currentIndex, items.count - 1)
         }
-        let targetIndex = initialIndex ?? fallbackIndex
+        let clampedInitialIndex = initialIndex.flatMap { items.indices.contains($0) ? $0 : nil }
+        let targetIndex = clampedInitialIndex ?? fallbackIndex
         segmentedControl.segmentCount = items.count
         tabItems = items
         activeTabIndices = []

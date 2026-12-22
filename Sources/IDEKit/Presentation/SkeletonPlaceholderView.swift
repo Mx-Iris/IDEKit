@@ -210,7 +210,9 @@ public final class SkeletonPlaceholderView: NSView {
                         widthConstraint.priority = .defaultHigh
                         barConstraints.append(widthConstraint)
                     case .points(let points):
-                        barConstraints.append(barView.widthAnchor.constraint(equalToConstant: points))
+                        let widthConstraint = barView.widthAnchor.constraint(equalToConstant: points)
+                        widthConstraint.priority = .defaultHigh
+                        barConstraints.append(widthConstraint)
                     }
                     NSLayoutConstraint.activate(barConstraints)
                     previousBarView = barView

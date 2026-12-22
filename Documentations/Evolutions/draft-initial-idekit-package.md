@@ -62,7 +62,7 @@
      - `EditorJumpBarPathControl` + `EditorJumpBarAdapter<Item>`：保留右键与 Control-click 单段菜单、点击后先复原 `selectedItem` 再上报、`NSApp?.currentEvent` 防空与非聚焦次级文字色。
      - `NavigatorTextFilterFieldAdapter`：注入 `FilterFieldStateStoring`（内置 `UserDefaultsFilterFieldStateStore`），以 `NotificationCenter` 监听 `NSMenu.didSendActionNotification` 捕捉 Clear Recents，保留 `endsTokensAtCommas`、多页面空字段同步防环与不触发重 tokenize 规则。
      - `NavigationPopoverAdapter<ItemIdentifier>`（泛化自 `RuntimeSourcePopoverAdapter`）：支持多级 push 列表、语言无关子串加粗过滤、防双击重开 `lastCloseEventTimestamp`、`componentWidth` 锚点与 366 pt 宽度上限。
-     - `FindModePathControlAdapter<ComponentIdentifier>` 与 `FindQueryFieldMenuAdapter<Query>`：泛化查找模式路径切换与最近查询/正则模板菜单。
+     - `FindModePathControlAdapter<ChoiceIdentifier>` 与 `FindQueryFieldMenuAdapter<Payload>`：泛化查找模式路径切换与最近查询/正则模板菜单。
    - **通用展示与画布辅助**：迁入 `RowTextStyle`（`.list`、`.openQuicklyResult(isSelected:)`、`.findResult(_:)` 与自定义构造）、`CommonLoadingView`（保留防 `updateLayer` 重绘死循环与按背景亮度切换 spinner 外观）、`NSView+Skeleton`、`SkeletonPlaceholderView`（去除 `RuntimeViewer` 业务命名预设，提供通用 `.listPlaceholder(rowCount:)`）、`CanvasControlsView`（内部底板切换为 `AppKitPlus.NSEffectView`）与 `IconTitleTagRowLayout`（泛化自 `RuntimeObjectCellLayout`，保留真实 `Label` 高度缓存与像素取整）。
 
 ### 非目标
@@ -722,3 +722,4 @@ C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1�
 | 2026-12-22 | 泛型适配器内部代理与 `FilterFieldStateObservation` | 泛型适配器改用内部非泛型 `@MainActor NSObject` 代理对接 `AppKitPlus`（规避 Swift 泛型类不可声明 `@objc` 限制）；`FilterFieldStateStoring` 观察返回值改为自取消的 `FilterFieldStateObservation`，避免析构时误从 `NotificationCenter.default` 注销造成泄漏。 |
 | 2026-12-22 | 第 1 轮自审修复与裁决 | 修复 `NaN` 钳位崩溃、`NSView+Skeleton` 快速隐藏再显示破坏文本属性、`NavigatorTabViewController` 首次默认选末位/残余 tooltip/`autosaveName` 覆盖、`TitleActivityIndicatorView` 不确定旋转状态机、`SkeletonPlaceholderView` 高图标约束冲突、`NavigationStackChange` 缩减重建与 Glass 模式选择器间距，并补齐行为清单回归测试；保留 Xcode 27 标题环不确定态隐藏计数徽标设计并记入 `ReviewDecisions.md`。 |
 | 2026-12-22 | 第 2 轮自审修复与对齐 | 修复 `NSView+Skeleton` 圆角钳位与 `lineHeight` 守卫、`TitleActivityIndicatorView` 独立 `rollbackGeneration`、多适配器共享分组下 Clear Recents 状态覆写、`OpenQuicklyRanking` `NaN` 严格弱序、先设 `autosaveName` 恢复、`ToolbarActivityView` 对比度刷新、`NavigationPopoverAdapter` 空子菜单过滤、`AreaSegmentedControl` 重复点击复原、`TitleToolbarItem` 换报告同文案收缩，补齐剩余行为测试并修正 `AGENTS.md` 与提案细节。 |
+| 2026-12-22 | 第 3 轮自审修复与收尾准备 | 修复自由文本兄弟适配器误覆写 Clear Recents、`SkeletonPlaceholderView` 固定宽约束优先级、`EditorJumpBarPathControl` 禁用态守卫与右键测试、越界 `initialIndex` 同步、`playRetraction` 切不确定态竞态与提案残余字样；实现完成，待用户看过后收尾。 |

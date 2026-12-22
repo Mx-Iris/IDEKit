@@ -290,6 +290,21 @@ struct TitleToolbarItemAndIndicatorTests {
         indicator.apply(idleState, animated: true)
         try await Task.sleep(for: .milliseconds(100))
         #expect(!indicator.isRollingBackForTesting)
+
+        // Switching from determinate to indeterminate during the 0.15s retractDelay must NOT fire rollBack().
+        let indeterminateState = ToolbarActivityState(
+            reportIdentifier: UUID(),
+            isCompleted: false,
+            segments: [ActivityTextSegment("Loading", priority: 1)],
+            progress: .indeterminate,
+            activityCount: 1
+        )
+        indicator.apply(idleState, animated: false)
+        indicator.apply(earlyDeterminateState, animated: true)
+        indicator.apply(indeterminateState, animated: true)
+        try await Task.sleep(for: .milliseconds(180))
+        #expect(!indicator.isRollingBackForTesting)
+        indicator.apply(idleState, animated: false)
     }
 
     @MainActor

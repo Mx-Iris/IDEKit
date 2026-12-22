@@ -139,12 +139,16 @@ struct EditorAreaStateMachineTests {
         #expect(didSelectAdjacent)
         #expect(area.focusedPane.activeTabIdentifier == secondTabIdentifier)
 
-        // Closing a tab removes it while keeping remaining tabs; closing the sole non-empty tab
-        // in a pane empties the tab instead of removing the last tab from the pane.
+        // Closing a tab removes it while keeping remaining tabs; closing the sole tab of the sole
+        // pane returns false and keeps it open; closing the sole tab of a secondary pane closes that pane.
         let didCloseInactiveTab = area.closeTab(existingFirstTab)
         #expect(didCloseInactiveTab)
         #expect(area.focusedPane.tabs.map(\.id) == [secondTabIdentifier])
         #expect(area.focusedPane.activeTabIdentifier == secondTabIdentifier)
+        let didCloseSoleTabOfSolePane = area.closeTab(secondTabIdentifier)
+        #expect(!didCloseSoleTabOfSolePane)
+        #expect(area.focusedPane.tabs.map(\.id) == [secondTabIdentifier])
+
         let didReopenFirst = area.open(firstEntry, in: .newTab)
         #expect(didReopenFirst == initialPaneIdentifier)
         #expect(area.focusedPane.tabs.count == 2)
@@ -153,6 +157,15 @@ struct EditorAreaStateMachineTests {
         #expect(didCloseActiveTab)
         #expect(area.focusedPane.tabs.map(\.id) == [secondTabIdentifier])
         #expect(area.focusedPane.activeTabIdentifier == secondTabIdentifier)
+
+        // Next editor pane creates a second pane when only one exists; closing its sole tab closes that pane.
+        let tempSecondPaneIdentifier = area.open(thirdEntry, in: .nextEditorPane)
+        #expect(area.panes.count == 2)
+        let tempSoleTabIdentifier = area.focusedPane.activeTabIdentifier
+        let didCloseSoleTabOfSecondPane = area.closeTab(tempSoleTabIdentifier)
+        #expect(didCloseSoleTabOfSecondPane)
+        #expect(area.panes.count == 1)
+        #expect(tempSecondPaneIdentifier != initialPaneIdentifier)
 
         // Next editor pane creates a second pane when only one exists.
         let secondPaneIdentifier = area.open(thirdEntry, in: .nextEditorPane)

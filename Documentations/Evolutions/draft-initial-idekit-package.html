@@ -216,7 +216,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decisions">
   <h2>已定核心决策与待批准项</h2>
   <div class="callout">
-    <p class="callout-title">9 步实现与 3 个检查点已全部完成（In Progress，前两轮自审已修完）</p>
+    <p class="callout-title">9 步实现、3 个检查点与 3 轮独立自审已全部完成（In Progress，待用户看过后收尾）</p>
     <ol>
       <li><strong>编辑区状态机</strong>：<code>IDEKitCore</code> 泛型化整套 <code>EditorArea&lt;Entry&gt;</code>、<code>EditorPane</code>、<code>DocumentTab</code>、<code>NavigationHistory</code> 与 <code>TabBarSnapshot</code>。</li>
       <li><strong>模糊过滤依赖</strong>：<code>IDEKitCore</code> 保持零第三方依赖，经 <code>FilterMatching</code> 协议注入匹配后端，顺手修复 <code>OpenQuicklyRanking</code> 无序 range 与次级权重问题。</li>
@@ -257,7 +257,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
     <rect class="box-added" x="28" y="264" width="604" height="78" rx="8"/>
     <text x="42" y="288">TestingSupport + IDEKitCoreTests + IDEKitTests</text>
-    <text class="caption" x="42" y="308">TestWindowHost · InMemoryFilterFieldStateStore · Metal divider ghost test · tr_TR subprocess test</text>
+    <text class="caption" x="42" y="308">TestWindowHost · InMemoryFilterFieldStateStore · Off-screen bitmap divider ghost test · tr_TR locale test</text>
     <text class="caption" x="42" y="326">Verified under both default (AppleInternal ON) and --disable-default-traits (AppleInternal OFF)</text>
 
     <rect class="group" x="680" y="10" width="310" height="170" rx="10"/>
@@ -637,7 +637,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>8 条，最近一条：第 2 轮自审修复与对齐（2026-12-22）</summary>
+    <summary>9 条，最近一条：第 3 轮自审修复与收尾准备（2026-12-22）</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -651,6 +651,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-22</td><td>泛型适配器内部代理与 <code>FilterFieldStateObservation</code></td><td>泛型适配器改用内部非泛型 <code>@MainActor NSObject</code> 代理；<code>FilterFieldStateStoring</code> 观察返回值改为自取消 <code>FilterFieldStateObservation</code> 避免泄漏。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>第 1 轮自审修复与裁决</td><td>修复 <code>NaN</code> 钳位、骨架屏快速切换、首项选中与 <code>autosaveName</code>、旋转状态机、高图标约束、栈缩减重建与 Glass 间距，补齐回归测试；保留 Xcode 27 不确定态隐藏计数徽标并记入 <code>ReviewDecisions.md</code>。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>第 2 轮自审修复与对齐</td><td>修复骨架屏圆角钳位、独立 <code>rollbackGeneration</code>、多适配器 Clear Recents 状态覆写、<code>OpenQuicklyRanking</code> <code>NaN</code> 排序、先设 <code>autosaveName</code> 恢复、对比度刷新、空子菜单过滤、重复点击状态复原与换报告收缩，补齐剩余测试并校准提案与 <code>AGENTS.md</code>。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>第 3 轮自审修复与收尾准备</td><td>修复自由文本兄弟适配器覆写、固定宽条纹优先级、禁用态右键守卫、越界 <code>initialIndex</code> 同步与 <code>playRetraction</code> 切不确定态竞态；实现完成，待用户看过后收尾。</td></tr>
         </tbody>
       </table>
       </div>

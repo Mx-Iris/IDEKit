@@ -35,3 +35,17 @@
 | R2-10 | `Sources/IDEKit/Containers/AreaSegmentedControl.swift` | `.selectOne` 下重复点击已选中分段或 `.momentary` 下点击分段后，AppKit `NSButtonCell` 翻转 `state` 且 `handleButtonClick` 未复原（实测确认成立，非推测） | 已修 | 在 `.selectOne` 已选中分支复原 `sender.state = .on`，在 `.momentary`/`.momentaryAccelerator` 分支复原 `sender.state = .off`；回归测试：`areaSegmentedControlRestoresNormalImage` | 2026-12-22 |
 | R2-11 | `Sources/IDEKit/Toolbar/TitleToolbarItem.swift` | 悬停期间切换到新 `reportIdentifier` 但活动文案相同时早退跳过 `updateWidthLimits()`，滞留旧报告最大宽度 | 已修 | `didChangeReport` 为真但文案相同时仍调用 `updateWidthLimits()`；回归测试：`titleToolbarItemLayoutAndHoverRatchet` | 2026-12-22 |
 | R2-12 | `Documentations/Evolutions/draft-initial-idekit-package.{md,html}` | 提案存在若干次要文案漂移（`TestClock`、`IDEKitCoreTests` 依赖、`CanvasControlsView` 等父类名、属性可变性与 `EditorJumpBarAdapter.init` 参数类型） | 已修 | 同步修正 `.md` 与 `.html` 全部上述细节，并重跑 `sync_proposal_styles.py --check` 通过 | 2026-12-22 |
+
+## 2026-12-22 — `draft-initial-idekit-package` 第 3 轮（终轮）独立审查
+
+> 注：本轮为最后一轮审查，以下修复均带回归测试并在双构型下全量验证通过，按多轮审查规则在交付报告中归为「修了但没复审」。
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| R3-1 | `Sources/IDEKit/Adapters/NavigatorTextFilterFieldAdapter.swift` | 兄弟适配器存在未成 token 的自由文本时，`NSMenu.didSendActionNotification` 仍误触发 `saveState()` 覆写 Clear Recents（对应 R2-3 复核没修好） | 已修（未复审） | 同步在 `controlTextDidChange`、`filterTokenFieldDidChangeFilter` 自由文本早退分支与 `handleMenuDidSendAction()` 中追踪 `lastEditingString` 与 `lastFieldEncodedState`，仅在真实 recent filters 变化时写回 store；回归测试：`navigatorTextFilterFieldAdapterObserverCleanupAndLiveSync` | 2026-12-22 |
+| R3-2 | `Sources/IDEKit/Presentation/SkeletonPlaceholderView.swift` | `Bar.Width.points(_:)` 使用 `.required` 宽度约束，在窄容器下与 `trailing <= barsContainerView.trailing` 冲突 | 已修（未复审） | 改为 `.defaultHigh` 与 `.fraction` 对齐，窄容器下无冲突压缩；回归测试：`skeletonPlaceholderTallIconWithShortBarLayout` | 2026-12-22 |
+| R3-3 | `Sources/IDEKit/Adapters/EditorJumpBarPathControl.swift`、`Tests/IDEKitTests/CoreAdaptersTests.swift` | `popUpContextMenu` 未检查 `isEnabled`，且 `EditorJumpBarAdapter.contextMenuProvider` 缺少测试覆盖 | 已修（未复审） | 抽离 `resolvedContextMenu(at:)` 并增加 `guard isEnabled` 守卫；回归测试：`editorJumpBarAdapterContracts` | 2026-12-22 |
+| R3-4 | `Documentations/Evolutions/draft-initial-idekit-package.{md,html}` | 提案正文残余 `FindModePathControlAdapter<ComponentIdentifier>`/`FindQueryFieldMenuAdapter<Query>` 与网页版图 1 `Metal` / `subprocess` 字样漂移 | 已修（未复审） | 改为与源码一致的 `ChoiceIdentifier`/`Payload` 以及离屏位图 / `tr_TR` locale 测试描述，并通过 `sync_proposal_styles.py --check` | 2026-12-22 |
+| R3-5 | `Sources/IDEKit/Containers/NavigatorTabViewController.swift` | `setTabItems(_:initialIndex:)` 传入越界 `initialIndex` 时跳过 `selectTab`，使 `tabView` 与 `segmentedControl` 选中态失同步 | 已修（未复审） | 越界 `initialIndex` 回退至 `fallbackIndex` 保证两者同步；回归测试：`navigatorTabViewControllerInitialSelectionTooltipsAndAutosave` | 2026-12-22 |
+| R3-6 | `Sources/IDEKit/Toolbar/TitleActivityIndicatorView.swift` | `playRetraction` 按值捕获发起时的 `isDeterminate`，0.15 s 回缩期内切不确定态仍触发 `rollBack()` | 已修（未复审） | 延迟回调改为读取当前 `self.fractionCompleted`，仅仍为确定进度 `< 1` 时触发 `rollBack()`；回归测试：`titleActivityIndicatorRollbackDoesNotLockUp` | 2026-12-22 |
+| R3-7 | `Tests/IDEKitCoreTests/EditorAreaStateMachineTests.swift` | `closeTab` 注释与实现相反且未覆盖单标签窗格分支 | 已修（未复审） | 修正注释并补测唯一窗格唯一标签返回 `false`、多窗格单标签联动关闭该窗格两条分支 | 2026-12-22 |

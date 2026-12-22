@@ -22,12 +22,17 @@ public final class EditorJumpBarPathControl: NSPopUpPathControl {
 
     private func popUpContextMenu(for event: NSEvent) -> Bool {
         let point = convert(event.locationInWindow, from: nil)
-        guard let pathCell = cell as? NSPopUpPathCell,
-              let componentCell = pathCell.pathComponentCell(at: point, withFrame: bounds, in: self),
-              let item = componentCell.representedObject as? any NSPopUpPathItem,
-              let menu = contextMenuProvider?(item)
-        else { return false }
+        guard let menu = resolvedContextMenu(at: point) else { return false }
         NSMenu.popUpContextMenu(menu, with: event, for: self)
         return true
+    }
+
+    package func resolvedContextMenu(at point: NSPoint) -> NSMenu? {
+        guard isEnabled,
+              let pathCell = cell as? NSPopUpPathCell,
+              let componentCell = pathCell.pathComponentCell(at: point, withFrame: bounds, in: self),
+              let item = componentCell.representedObject as? any NSPopUpPathItem
+        else { return nil }
+        return contextMenuProvider?(item)
     }
 }

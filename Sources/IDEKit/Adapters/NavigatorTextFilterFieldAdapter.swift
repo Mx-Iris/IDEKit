@@ -167,6 +167,7 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
 
     private var lastStoreState: Data?
     private var lastFieldEncodedState: Data?
+    private var lastEditingString = ""
     private var lastTokenTerms: [NavigatorTextFilter.Term] = []
     private var isTakingUpSavedState = false
 
@@ -220,7 +221,7 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.saveState()
+                self?.handleMenuDidSendAction()
             }
         }
 
@@ -241,11 +242,21 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
 
     // MARK: - NSFilterTokenFieldDelegate
 
+    public func controlTextDidChange(_ notification: Notification) {
+        guard !isTakingUpSavedState else { return }
+        lastEditingString = filterField.editingString
+        lastFieldEncodedState = filterField.encodedState
+    }
+
     public func filterTokenFieldDidChangeFilter(_ tokenField: NSFilterTokenField) {
         guard !isTakingUpSavedState else { return }
         let updatedFilter = currentFilter
         onFilterChange?(updatedFilter)
-        guard updatedFilter.terms != lastTokenTerms else { return }
+        lastEditingString = updatedFilter.typedText
+        guard updatedFilter.terms != lastTokenTerms else {
+            lastFieldEncodedState = filterField.encodedState
+            return
+        }
         lastTokenTerms = updatedFilter.terms
         saveState()
     }
@@ -299,8 +310,21 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
 
     // MARK: - Recent Filters Sync
 
+    private func handleMenuDidSendAction() {
+        let currentEditingString = filterField.editingString
+        if currentEditingString != lastEditingString {
+            // Free-text editing changed `encodedState` without changing recent filters; refresh the
+            // local baseline instead of writing stale recents over the shared store.
+            lastEditingString = currentEditingString
+            lastFieldEncodedState = filterField.encodedState
+            return
+        }
+        saveState()
+    }
+
     private func saveState() {
         let encodedState = filterField.encodedState
+        lastEditingString = filterField.editingString
         guard encodedState != lastFieldEncodedState else { return }
         lastFieldEncodedState = encodedState
         lastStoreState = encodedState
@@ -310,12 +334,14 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
     private func takeUpSavedState(_ savedState: Data?) {
         lastStoreState = savedState
         guard let savedState else {
+            lastEditingString = filterField.editingString
             lastFieldEncodedState = filterField.encodedState
             return
         }
         isTakingUpSavedState = true
         defer {
             isTakingUpSavedState = false
+            lastEditingString = filterField.editingString
             lastFieldEncodedState = filterField.encodedState
         }
         do {

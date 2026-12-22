@@ -239,6 +239,28 @@ struct FindAndPresentationHelpersTests {
         let barsView = try #require(rowView.subviews.dropFirst().first)
         #expect(barsView.frame.height == 12)
         #expect(abs(barsView.frame.midY - rowView.bounds.midY) <= 0.5)
+
+        // Fixed-point width bars wider than a narrow container must compress cleanly without violating trailing <= bounds.
+        let narrowHost = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 80, height: 60))
+        defer { narrowHost.tearDown() }
+        let fixedBarPlaceholder = SkeletonPlaceholderView(rows: [
+            SkeletonPlaceholderView.Row(
+                leadingInset: 8,
+                iconLength: 20,
+                bars: [SkeletonPlaceholderView.Bar(width: .points(160), height: 12)]
+            ),
+        ])
+        fixedBarPlaceholder.isPresentingPlaceholder = true
+        narrowHost.host(fixedBarPlaceholder)
+        narrowHost.layout()
+        let narrowRowView = try #require(fixedBarPlaceholder.subviews.first)
+        let narrowBarsContainer = try #require(narrowRowView.subviews.dropFirst().first)
+        let fixedBarView = try #require(narrowBarsContainer.subviews.first)
+        let widthConstraint = try #require(
+            fixedBarView.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }
+        )
+        #expect(widthConstraint.priority < .required)
+        #expect(fixedBarView.frame.maxX <= narrowBarsContainer.bounds.maxX + 0.5)
     }
 
     @MainActor

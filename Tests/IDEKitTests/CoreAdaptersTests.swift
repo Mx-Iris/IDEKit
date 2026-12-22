@@ -119,6 +119,30 @@ struct CoreAdaptersTests {
         #expect(delegate.popUpPathControl?(pathControl, titleColorFor: dummyCell, at: 0) == nil)
         adapter.isPaneFocused = false
         #expect(delegate.popUpPathControl?(pathControl, titleColorFor: dummyCell, at: 0) == .secondaryLabelColor)
+
+        // Context menu provider bridges through EditorJumpBarPathControl and respects isEnabled.
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 320, height: 32))
+        defer { host.tearDown() }
+        pathControl.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+        host.host(pathControl)
+        host.layout()
+
+        var contextMenuRequestedFor: [String] = []
+        let expectedMenu = NSMenu(title: "JumpBar")
+        adapter.contextMenuProvider = { item in
+            contextMenuRequestedFor.append(item.pathComponentName)
+            return expectedMenu
+        }
+        let pathCell = try #require(pathControl.cell as? NSPopUpPathCell)
+        let firstComponent = try #require(pathCell.pathComponentCells.first)
+        let componentRect = pathCell.rect(of: firstComponent, withFrame: pathControl.bounds, in: pathControl)
+        let componentMidpoint = NSPoint(x: componentRect.midX, y: componentRect.midY)
+
+        #expect(pathControl.resolvedContextMenu(at: componentMidpoint) === expectedMenu)
+        #expect(contextMenuRequestedFor == ["Root"])
+
+        pathControl.isEnabled = false
+        #expect(pathControl.resolvedContextMenu(at: componentMidpoint) == nil)
     }
 
     @MainActor
@@ -236,6 +260,19 @@ struct CoreAdaptersTests {
         #expect(store.filterFieldState(forGroup: "shared-group") != stateWithRecents)
         #expect(store.filterFieldState(forGroup: "shared-group") == firstField.encodedState)
         #expect(store.deliveredNotificationCount > deliveriesBeforeClear)
+
+        // R3-1: Even when a sibling adapter has uncommitted free text, clearing recents in firstField
+        // must NOT be overwritten by the sibling's stale recents during NSMenu.didSendActionNotification.
+        firstField.filterTokens = [token]
+        firstField.filterTokens = [secondToken]
+        let stateBeforeSecondClear = try #require(store.filterFieldState(forGroup: "shared-group"))
+        secondField.stringValue = "uncommitted-free-text"
+        secondAdapter.filterTokenFieldDidChangeFilter(secondField)
+
+        firstField.clearRecentFilters()
+        NotificationCenter.default.post(name: NSMenu.didSendActionNotification, object: nil)
+        #expect(store.filterFieldState(forGroup: "shared-group") != stateBeforeSecondClear)
+        #expect(store.filterFieldState(forGroup: "shared-group") == firstField.encodedState)
         _ = secondAdapter
     }
 
