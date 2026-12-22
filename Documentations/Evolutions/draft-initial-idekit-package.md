@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: `UIFoundation` [`0054`](file:///Volumes/Repositories/Private/Personal/Library/Multi/UIFoundation/Documentations/Evolutions/0054-reusable-appkit-widgets-and-scroll-pocket-layout.md)、`SourceEditorExtensions` [`0001`](file:///Volumes/Repositories/Private/Personal/Library/macOS/SourceEditorExtensions/Documentations/Evolutions/0001-initial-source-editor-extensions-package.md)
 - **实现分支 / PR**: `feature/initial-idekit-package`
-- **配套文档**: 待定 —— 落地时登记实现说明与使用指南链接
+- **配套文档**: [`EditorAreaAndAdapters.md`](../Guides/EditorAreaAndAdapters.md)、[`ToolbarActivityAndNavigation.md`](../Guides/ToolbarActivityAndNavigation.md)、[`AppKitRegressionContracts.md`](../Internal/AppKitRegressionContracts.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -668,21 +668,24 @@ C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验
    - 验收：运行 `queued-build swift test --filter IDEKitTests` → 退出码 0，全部通过
    - 证据：`swift test --filter IDEKitTests` 退出码 0，0 警告，25 tests in 6 suites passed（含 7 项步骤 8 新增测试）。
 
-9. **编写库使用指南、回归契约维护说明与仓库索引** —— 改动地图第 29–30 行
+9. **编写库使用指南、回归契约维护说明与仓库索引** —— 改动地图第 29–30 行（已完成）
    - 依赖：步骤 7、8
    - 行为：
      - 新增 `Documentations/Guides/EditorAreaAndAdapters.md`、`Documentations/Guides/ToolbarActivityAndNavigation.md`、`Documentations/Internal/AppKitRegressionContracts.md`、`Documentations/README.md` 与 `README.md`
      - 同步提案网页版样式并通过校验脚本
    - 验收：运行 `python3 -I .../sync_proposal_styles.py --check Documentations/Evolutions` → 退出码 0
-   - 证据：（实现时填）
+   - 证据：三份内部文档、`Documentations/README.md` 与 `README.md` 已落盘，`sync_proposal_styles.py --check` 退出码 0（`unchanged draft-initial-idekit-package.html`）。
 
-C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1–9
+C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1–9（已完成）
    - 验收：在默认构型与 `--disable-default-traits` 构型分别执行 `queued-build swift test`；静态 grep `Sources/` 确认零 `RxSwift`/`CocoaCoordinator`/`SnapKit`/`SFSymbols`/`SourceEditor`/`localizedStandardContains` → 退出码 0、0 警告、全部测试通过
-   - 证据：（实现时填）
+   - 证据：默认与 `--disable-default-traits` 构型全量 `swift test` 均退出码 0、0 警告，各通过 42 tests in 13 suites（2 + 25 + 15）；静态扫描确认零禁用依赖与 `localizedStandardContains`。
 
 ## 实测结果
 
-实现后填写。
+- **默认构型（`AppleInternal` 开）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码 `0`，0 警告，**42 tests in 13 suites passed**（`TestingSupportTests` 2/1，`IDEKitTests` 25/6，`IDEKitCoreTests` 15/6）。
+- **公开构型（`--disable-default-traits`，`AppleInternal` 关）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public` → 退出码 `0`，0 警告，**42 tests in 13 suites passed**。
+- **土耳其语 Locale 回归**：`LC_ALL=tr_TR.UTF-8 LANG=tr_TR.UTF-8` 下 `IDEKitCoreTests.NavigatorTextFilterAndRankingTests` → 退出码 `0`，全部通过。
+- **静态隔离检查**：`IDEKitCore` 零外部依赖、零 `AppKit`；全仓 `Sources/` 零 `RxSwift`、`CocoaCoordinator`、`SnapKit`、`SFSymbols`、`Ifrit`、`FuzzySearch`、`SourceEditor` 与 `localizedStandardContains`。
 
 ## 后续项
 
