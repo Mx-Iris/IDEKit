@@ -585,3 +585,706 @@ struct ExhibitGalleryTests {
         }
     }
 }
+
+// MARK: - Page
+
+/// Content that reports a height the test sets, and records what happens to it.
+private class ContentViewController: NSViewController {
+    private(set) var lifecycleEvents: [String] = []
+
+    init(height: CGFloat = 0) {
+        super.init(nibName: nil, bundle: nil)
+        preferredContentSize.height = height
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func loadView() {
+        view = NSView()
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        lifecycleEvents.append("willAppear")
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        lifecycleEvents.append("didAppear")
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        lifecycleEvents.append("willDisappear")
+    }
+
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        lifecycleEvents.append("didDisappear")
+    }
+}
+
+/// Content whose height follows from the size it was last laid out in, as that of wrapped text does.
+private final class SizeDependentContentViewController: ContentViewController {
+    private let heightForSize: (NSSize) -> CGFloat
+    private(set) var layoutCount = 0
+
+    init(heightForSize: @escaping (NSSize) -> CGFloat) {
+        self.heightForSize = heightForSize
+        super.init()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        layoutCount += 1
+        // Ends a loop, so that it shows as a failure instead of a hang.
+        guard layoutCount < 200 else { return }
+        preferredContentSize.height = heightForSize(view.frame.size)
+    }
+}
+
+private final class FocusableView: NSView {
+    override var acceptsFirstResponder: Bool { true }
+}
+
+extension ExhibitGalleryTests {
+    @Suite("Page")
+    @MainActor
+    struct Page {
+        /// The exhibits a gallery asked for content and header controls, in order.
+        private final class ContentLog {
+            private(set) var identifiers: [Int] = []
+            private(set) var headerControlIdentifiers: [Int] = []
+
+            func recordContent(_ identifier: Int) { identifiers.append(identifier) }
+            func recordHeaderControls(_ identifier: Int) { headerControlIdentifiers.append(identifier) }
+        }
+
+        private let windowHost = TestWindowHost()
+        private let gallery = ExhibitGalleryViewController<Int>()
+        private let contentLog = ContentLog()
+
+        private var clipView: NSClipView { gallery.scrollView.contentView }
+        private var documentView: ExhibitGalleryDocumentView { gallery.documentView }
+
+        private func showGallery(width: CGFloat = 420, height: CGFloat = 500) {
+            windowHost.window.contentViewController = gallery
+            resize(width: width, height: height)
+        }
+
+        private func resize(width: CGFloat, height: CGFloat) {
+            windowHost.window.setContentSize(NSSize(width: width, height: height))
+            windowHost.layout()
+        }
+
+        /// Runs what waits for the next turn of the run loop: a layout after the last one, and the
+        /// report of a height that changed outside of a layout.
+        private func settle(turnCount: Int = 10) {
+            for _ in 0 ..< turnCount {
+                windowHost.drainMainRunLoop(cycles: 1)
+                windowHost.layout()
+            }
+        }
+
+        private func scroll(to y: CGFloat) {
+            clipView.scroll(to: NSPoint(x: 0, y: y))
+            gallery.scrollView.reflectScrolledClipView(clipView)
+            windowHost.layout()
+        }
+
+        /// Its title is its identifier.
+        private func exhibit(
+            _ identifier: Int,
+            isInitiallyExpanded: Bool = true,
+            estimatedContentHeight: CGFloat = 400,
+            makeContent: @escaping @MainActor () -> NSViewController = { ContentViewController() }
+        ) -> Exhibit<Int> {
+            Exhibit(
+                id: identifier,
+                title: "\(identifier)",
+                isInitiallyExpanded: isInitiallyExpanded,
+                estimatedContentHeight: estimatedContentHeight,
+                makeHeaderControls: { [contentLog] in
+                    contentLog.recordHeaderControls(identifier)
+                    return []
+                },
+                makeContentViewController: { [contentLog] in
+                    contentLog.recordContent(identifier)
+                    return makeContent()
+                }
+            )
+        }
+
+        private func exhibits(_ identifiers: Range<Int>, estimatedContentHeight: CGFloat = 400) -> [Exhibit<Int>] {
+            identifiers.map { exhibit($0, estimatedContentHeight: estimatedContentHeight) }
+        }
+
+        private var cardViews: [ExhibitCardView] {
+            documentView.subviews.compactMap { $0 as? ExhibitCardView }.sorted { $0.frame.minY < $1.frame.minY }
+        }
+
+        private var cardTitles: [String] {
+            cardViews.map(\.headerView.configuration.title)
+        }
+
+        private func cardView(_ identifier: Int) throws -> ExhibitCardView {
+            try #require(cardViews.first { $0.headerView.configuration.title == "\(identifier)" })
+        }
+
+        private func clickDisclosureButton(ofCard identifier: Int) throws {
+            let button = try cardView(identifier).headerView.disclosureButton
+            #expect(button.sendAction(button.action, to: button.target))
+            windowHost.layout()
+        }
+
+        // MARK: Placement
+
+        @Test("Cards follow each other down the page, as wide as the page allows")
+        func placement() throws {
+            gallery.exhibits = [
+                exhibit(0, isInitiallyExpanded: false),
+                exhibit(1, estimatedContentHeight: 100),
+                exhibit(2, estimatedContentHeight: 800),
+            ]
+            showGallery()
+
+            let cardWidth = clipView.bounds.width - 20
+            #expect(try cardView(0).frame == NSRect(x: 10, y: 10, width: cardWidth, height: 36))
+            #expect(try cardView(1).frame == NSRect(x: 10, y: 60, width: cardWidth, height: 145))
+            #expect(try cardView(2).frame == NSRect(x: 10, y: 219, width: cardWidth, height: 845))
+            #expect(documentView.frame == NSRect(x: 0, y: 0, width: clipView.bounds.width, height: 1078))
+            #expect(gallery.scrollView.hasVerticalScroller)
+            #expect(!gallery.scrollView.hasHorizontalScroller)
+        }
+
+        @Test("A short page fills the viewport, before and after a resize")
+        func shortPage() throws {
+            gallery.exhibits = [exhibit(0, estimatedContentHeight: 100)]
+            showGallery()
+            #expect(documentView.frame.size == clipView.bounds.size)
+
+            resize(width: 600, height: 700)
+            #expect(clipView.bounds.height == 700)
+            #expect(documentView.frame.size == clipView.bounds.size)
+            #expect(try cardView(0).frame.width == clipView.bounds.width - 20)
+            #expect(try cardView(0).contentView?.frame.width == clipView.bounds.width - 38)
+        }
+
+        @Test("Cards make room for a scroller that takes some of the width, as soon as it is there")
+        func scrollerBesideThePage() throws {
+            gallery.scrollView.scrollerStyle = .legacy
+            gallery.exhibits = exhibits(0 ..< 3)
+            gallery.setAllExpanded(false)
+            showGallery()
+            try #require(gallery.scrollView.scrollerStyle == .legacy)
+            #expect(clipView.bounds.width == 420)
+            #expect(try cardView(0).frame.width == 400)
+
+            gallery.setAllExpanded(true)
+            gallery.view.layoutSubtreeIfNeeded()
+            #expect(clipView.bounds.width < 420)
+            #expect(documentView.frame.width == clipView.bounds.width)
+            #expect(try cardView(0).frame.width == clipView.bounds.width - 20)
+        }
+
+        @Test("A gallery squeezed to nothing keeps its cards and heights for when it has room again")
+        func collapsedPane() throws {
+            let content = SizeDependentContentViewController { $0.width < 100 ? 900 : 60 }
+            gallery.exhibits = [exhibit(0) { content }]
+            showGallery()
+            #expect(try cardView(0).frame.height == 105)
+
+            gallery.view.setFrameSize(.zero)
+            settle(turnCount: 2)
+            let layoutComputationCount = gallery.layoutComputationCount
+            gallery.view.setFrameSize(NSSize(width: 420, height: 500))
+            settle(turnCount: 2)
+
+            #expect(gallery.contentViewController(for: 0) === content)
+            #expect(try cardView(0).frame.height == 105)
+            #expect(gallery.layoutComputationCount == layoutComputationCount)
+        }
+
+        @Test("Under a toolbar the page starts below it")
+        func contentUnderToolbar() throws {
+            windowHost.window.styleMask.insert(.fullSizeContentView)
+            windowHost.window.toolbar = NSToolbar(identifier: "ExhibitGalleryTests")
+            gallery.exhibits = [exhibit(0, estimatedContentHeight: 100)]
+            showGallery()
+            windowHost.layout()
+
+            let topInset = gallery.scrollView.contentInsets.top
+            try #require(topInset > 0)
+            #expect(clipView.bounds.minY == -topInset)
+            #expect(documentView.frame.height == clipView.bounds.height - topInset)
+
+            // The room for the toolbar goes, and with it the inset.
+            windowHost.window.toolbar = nil
+            windowHost.window.styleMask.remove(.fullSizeContentView)
+            resize(width: 420, height: 500)
+            #expect(gallery.scrollView.contentInsets.top == 0)
+            #expect(clipView.bounds.minY == 0)
+            #expect(documentView.frame.height == clipView.bounds.height)
+        }
+
+        @Test("Collapsing cards at the bottom does not leave the viewport past the end of the page")
+        func shrinkingPage() {
+            gallery.exhibits = exhibits(0 ..< 10)
+            showGallery()
+            scroll(to: 4000)
+            #expect(clipView.bounds.minY == 4000)
+
+            gallery.setAllExpanded(false)
+            windowHost.layout()
+
+            // 10 cards of 36, 9 gaps of 14 and the margins make 510.
+            #expect(documentView.frame.height == 510)
+            #expect(clipView.bounds.minY == 10)
+            #expect(cardTitles == (0 ..< 10).map(String.init))
+        }
+
+        @Test("Accessibility finds a list of the cards in page order")
+        func accessibility() {
+            gallery.exhibits = exhibits(0 ..< 20)
+            showGallery()
+            scroll(to: 4600)
+            scroll(to: 4000)
+
+            #expect(documentView.isAccessibilityElement())
+            #expect(documentView.accessibilityRole() == .list)
+            let labels = (documentView.accessibilityChildren() ?? [])
+                .compactMap { ($0 as? any NSAccessibilityProtocol)?.accessibilityLabel() }
+            #expect(labels == cardTitles)
+            #expect(labels.count > 2)
+        }
+
+        @Test("The page and its cards take the colors they are given, cards made later too")
+        func colors() throws {
+            gallery.exhibits = exhibits(0 ..< 10)
+            showGallery()
+            #expect(gallery.scrollView.backgroundColor == .textBackgroundColor)
+            #expect(try cardView(0).platterView.backgroundColor == .quaternarySystemFill)
+
+            gallery.backgroundColor = .windowBackgroundColor
+            gallery.cardBackgroundColor = .systemBrown
+            scroll(to: 4000)
+
+            #expect(gallery.scrollView.backgroundColor == .windowBackgroundColor)
+            #expect(try cardView(0).platterView.backgroundColor == .systemBrown)
+            #expect(try cardView(8).platterView.backgroundColor == .systemBrown)
+        }
+
+        // MARK: Which cards there are
+
+        @Test("Only cards on screen get content, and collapsed ones none")
+        func visibleContent() {
+            gallery.exhibits = [exhibit(0), exhibit(1, isInitiallyExpanded: false)] + exhibits(2 ..< 100)
+            showGallery()
+
+            // The third card starts at 519, below the viewport.
+            #expect(cardTitles == ["0", "1"])
+            #expect(contentLog.identifiers == [0])
+            #expect(gallery.contentViewController(for: 0) != nil)
+            #expect(gallery.contentViewController(for: 1) == nil)
+            #expect(gallery.contentViewController(for: 2) == nil)
+            #expect(gallery.children.count == 1)
+        }
+
+        @Test("The 5 cards nearest to the viewport stay when they scroll out")
+        func retainedCards() {
+            gallery.exhibits = exhibits(0 ..< 100)
+            showGallery()
+            // Cards are 459 apart; the viewport shows two of them here, the next three show it whole.
+            for index in 0 ... 20 {
+                scroll(to: CGFloat(index) * 459)
+            }
+            #expect(cardTitles == ["15", "16", "17", "18", "19", "20", "21"])
+            #expect(gallery.children.count == 7)
+
+            // Far away, all of these are off screen; the nearest are the last ones.
+            scroll(to: 60 * 459)
+            #expect(cardTitles == ["17", "18", "19", "20", "21", "60", "61"])
+            #expect(Set(gallery.children.map(ObjectIdentifier.init)).count == 7)
+        }
+
+        @Test("The card with the keyboard focus stays, and is not one of the 5", arguments: [true, false])
+        func focusedCard(isFocusInContent: Bool) throws {
+            let focusableView = FocusableView()
+            var focusedExhibit = exhibit(0) {
+                let content = ContentViewController()
+                if isFocusInContent {
+                    content.view.addSubview(focusableView)
+                }
+                return content
+            }
+            if !isFocusInContent {
+                focusedExhibit.makeHeaderControls = { [focusableView] }
+            }
+            gallery.exhibits = [focusedExhibit] + exhibits(1 ..< 100)
+            showGallery()
+            let content = try #require(gallery.contentViewController(for: 0))
+            #expect(windowHost.window.makeFirstResponder(focusableView))
+
+            for index in 0 ... 20 {
+                scroll(to: CGFloat(index) * 459)
+            }
+            #expect(cardTitles == ["0", "15", "16", "17", "18", "19", "20", "21"])
+            #expect(gallery.contentViewController(for: 0) === content)
+            #expect(windowHost.window.firstResponder === focusableView)
+
+            #expect(windowHost.window.makeFirstResponder(nil))
+            scroll(to: 21 * 459)
+            #expect(!cardTitles.contains("0"))
+            #expect(gallery.contentViewController(for: 0) == nil)
+            #expect(content.parent == nil)
+        }
+
+        @Test("Scrolling a page of thousands of cards makes few cards and does not lay out all of them again")
+        func scrollingLongPage() {
+            gallery.exhibits = exhibits(0 ..< 5000)
+            showGallery()
+            let layoutComputationCount = gallery.layoutComputationCount
+            #expect(contentLog.headerControlIdentifiers == [0, 1])
+
+            scroll(to: 1000 * 459)
+            scroll(to: 1000 * 459 + 1)
+            scroll(to: 1000 * 459)
+
+            #expect(contentLog.headerControlIdentifiers == [0, 1, 1000, 1001])
+            #expect(contentLog.identifiers == [0, 1, 1000, 1001])
+            #expect(gallery.layoutComputationCount == layoutComputationCount)
+        }
+
+        // MARK: New exhibits
+
+        @Test("An exhibit that stays keeps its content and state, and its header follows the new values")
+        func updatedExhibits() throws {
+            gallery.exhibits = exhibits(0 ..< 3, estimatedContentHeight: 50)
+            showGallery()
+            gallery.setExpanded(false, for: 1)
+            windowHost.layout()
+            let content = try #require(gallery.contentViewController(for: 0))
+            let card = try cardView(0)
+
+            var updatedExhibit = exhibit(0)
+            updatedExhibit.title = "main"
+            updatedExhibit.subtitle = "3 references"
+            updatedExhibit.toolTip = "0x100004A10"
+            updatedExhibit.icon = NSImage(systemSymbolName: "function", accessibilityDescription: nil)
+            gallery.exhibits = [exhibit(3), exhibit(1), updatedExhibit]
+            windowHost.layout()
+
+            #expect(cardTitles == ["3", "1", "main"])
+            #expect(cardViews.last === card)
+            #expect(card.headerView.subtitleLabel.stringValue == "3 references")
+            #expect(card.headerView.toolTip == "0x100004A10")
+            #expect(card.headerView.iconView.image === updatedExhibit.icon)
+            #expect(gallery.contentViewController(for: 0) === content)
+            #expect(!gallery.isExpanded(1))
+            #expect(contentLog.identifiers == [0, 1, 2, 3])
+            #expect(contentLog.headerControlIdentifiers == [0, 1, 2, 3])
+        }
+
+        @Test("A removed exhibit takes its card and its content with it")
+        func removedExhibits() throws {
+            weak var removedContent: NSViewController?
+            weak var removedCard: ExhibitCardView?
+            try autoreleasepool {
+                gallery.exhibits = exhibits(0 ..< 2, estimatedContentHeight: 50)
+                showGallery()
+                removedContent = gallery.contentViewController(for: 0)
+                removedCard = try cardView(0)
+                #expect(removedContent?.parent === gallery)
+
+                gallery.exhibits = [exhibit(1)]
+                #expect(gallery.contentViewController(for: 0) == nil)
+                #expect(gallery.children.count == 1)
+                windowHost.layout()
+            }
+            #expect(cardTitles == ["1"])
+            #expect(try cardView(1).frame.minY == 10)
+            #expect(removedContent == nil)
+            #expect(removedCard == nil)
+        }
+
+        @Test("Of exhibits with the same identifier the first counts")
+        func duplicateIdentifiers() {
+            var duplicate = exhibit(1)
+            duplicate.title = "duplicate"
+            let uniqueExhibits = ExhibitGalleryViewController.removingDuplicates(
+                from: [exhibit(1), exhibit(2), duplicate, exhibit(3), exhibit(2)]
+            )
+            #expect(uniqueExhibits.map(\.title) == ["1", "2", "3"])
+        }
+
+        // MARK: Content
+
+        @Test("Content becomes a child and hears when it appears and disappears")
+        func contentLifecycle() throws {
+            let content = ContentViewController(height: 50)
+            gallery.exhibits = [exhibit(0) { content }]
+            showGallery()
+            windowHost.window.orderBack(nil)
+            defer { windowHost.window.orderOut(nil) }
+            windowHost.layout()
+
+            #expect(content.parent === gallery)
+            #expect(try cardView(0).contentView === content.view)
+            #expect(content.lifecycleEvents == ["willAppear", "didAppear"])
+
+            gallery.setExpanded(false, for: 0)
+            #expect(content.parent == nil)
+            #expect(content.view.superview == nil)
+            #expect(try cardView(0).contentContainerView == nil)
+            #expect(content.lifecycleEvents == ["willAppear", "didAppear", "willDisappear", "didDisappear"])
+        }
+
+        @Test("Expanded again, a card gets new content at the height of the old one")
+        func expandingAgain() throws {
+            var heights: [CGFloat] = [120, 0]
+            gallery.exhibits = [exhibit(0) { ContentViewController(height: heights.removeFirst()) }]
+            showGallery()
+            let firstContent = try #require(gallery.contentViewController(for: 0))
+            #expect(try cardView(0).frame.height == 165)
+
+            gallery.setExpanded(false, for: 0)
+            windowHost.layout()
+            #expect(try cardView(0).frame.height == 36)
+            #expect(contentLog.identifiers == [0])
+
+            gallery.setExpanded(true, for: 0)
+            windowHost.layout()
+            let secondContent = try #require(gallery.contentViewController(for: 0))
+            #expect(secondContent !== firstContent)
+            #expect(try cardView(0).frame.height == 165)
+        }
+
+        @Test("Reloading makes new content at the height of the old one, once the card shows")
+        func reloading() throws {
+            var heights: [CGFloat] = [120, 0]
+            gallery.exhibits = [exhibit(0) { ContentViewController(height: heights.removeFirst()) }]
+                + exhibits(1 ..< 20)
+            showGallery()
+            let firstContent = try #require(gallery.contentViewController(for: 0))
+
+            gallery.reloadContent(of: [0, 10, 99])
+            #expect(gallery.contentViewController(for: 0) == nil)
+            #expect(firstContent.parent == nil)
+            windowHost.layout()
+
+            #expect(gallery.contentViewController(for: 0) != nil)
+            #expect(gallery.contentViewController(for: 0) !== firstContent)
+            #expect(try cardView(0).frame.height == 165)
+            #expect(contentLog.identifiers == [0, 1, 0])
+        }
+
+        @Test("An exhibit that goes and comes back has its last height")
+        func returningExhibit() throws {
+            var heights: [CGFloat] = [120, 0]
+            let returningExhibit = exhibit(0) { ContentViewController(height: heights.removeFirst()) }
+            gallery.exhibits = [returningExhibit]
+            showGallery()
+            gallery.exhibits = []
+            windowHost.layout()
+            #expect(cardViews.isEmpty)
+            #expect(gallery.children.isEmpty)
+
+            gallery.exhibits = [returningExhibit]
+            windowHost.layout()
+            #expect(try cardView(0).frame.height == 165)
+        }
+
+        // MARK: Height
+
+        @Test("A height the content has from the start counts in the first layout")
+        func initialHeight() throws {
+            gallery.exhibits = [exhibit(0) { ContentViewController(height: 100) }, exhibit(1)]
+            showGallery()
+
+            #expect(try cardView(0).frame.height == 145)
+            #expect(try cardView(0).contentView?.frame.height == 100)
+            #expect(try cardView(1).frame.minY == 169)
+        }
+
+        @Test("A new height moves the cards below; none leaves the card as it is")
+        func changedHeight() throws {
+            gallery.exhibits = exhibits(0 ..< 2, estimatedContentHeight: 100)
+            showGallery()
+            let content = try #require(gallery.contentViewController(for: 0))
+
+            content.preferredContentSize = NSSize(width: 0, height: 150)
+            settle(turnCount: 2)
+            #expect(try cardView(0).frame.height == 195)
+            #expect(try cardView(1).frame.minY == 219)
+
+            for height in [0, -20] as [CGFloat] {
+                content.preferredContentSize = NSSize(width: 0, height: height)
+                settle(turnCount: 2)
+                #expect(try cardView(0).frame.height == 195)
+            }
+
+            // Going back to an earlier height is a change like any other once a layout is over.
+            content.preferredContentSize = NSSize(width: 0, height: 100)
+            settle(turnCount: 2)
+            content.preferredContentSize = NSSize(width: 0, height: 150)
+            settle(turnCount: 2)
+            #expect(try cardView(0).frame.height == 195)
+        }
+
+        @Test("Content that needs its width to tell its height is in place after one layout")
+        func widthDependentHeight() throws {
+            gallery.exhibits = [
+                exhibit(0) { SizeDependentContentViewController { $0.width > 450 ? 60 : 90 } },
+                exhibit(1),
+            ]
+            showGallery()
+            #expect(try cardView(0).frame.height == 135)
+
+            windowHost.window.setContentSize(NSSize(width: 520, height: 500))
+            gallery.view.layoutSubtreeIfNeeded()
+            #expect(try cardView(0).frame.height == 105)
+            #expect(try cardView(0).contentView?.frame.height == 60)
+            #expect(try cardView(1).frame.minY == 129)
+        }
+
+        @Test("Cards that turn out lower than estimated make room for more until the viewport is full")
+        func fillingTheViewport() {
+            gallery.exhibits = (0 ..< 100).map { exhibit($0) { ContentViewController(height: 5) } }
+            showGallery()
+            settle()
+
+            // Cards are 64 apart from 10 on.
+            #expect(cardTitles == (0 ..< 8).map(String.init))
+            #expect(cardViews.map(\.frame.minY) == (0 ..< 8).map { 10 + CGFloat($0) * 64 })
+        }
+
+        @Test("Content that goes back and forth between two heights is left at one of them")
+        func alternatingHeight() throws {
+            let content = SizeDependentContentViewController { $0.height == 100 ? 150 : 100 }
+            gallery.exhibits = [exhibit(0) { content }, exhibit(1)]
+            showGallery()
+            settle(turnCount: 20)
+            #expect(content.layoutCount < 10)
+            #expect([145, 195].contains(try cardView(0).frame.height))
+
+            // Scrolling does not set it off again, and laying out once more ends as well.
+            let layoutCount = content.layoutCount
+            scroll(to: 20)
+            scroll(to: 0)
+            documentView.needsLayout = true
+            settle()
+            #expect(content.layoutCount == layoutCount)
+            resize(width: 500, height: 500)
+            settle(turnCount: 20)
+            #expect(content.layoutCount < layoutCount + 10)
+        }
+
+        @Test("Content that asks for more than it got every time does not grow without end")
+        func growingHeight() throws {
+            let content = SizeDependentContentViewController { $0.height + 1 }
+            gallery.exhibits = [exhibit(0, estimatedContentHeight: 100) { content }]
+            showGallery()
+            settle(turnCount: 50)
+            #expect(content.layoutCount < 50)
+            #expect(try cardView(0).frame.height < 200)
+        }
+
+        // MARK: Expansion
+
+        @Test("Expanding and collapsing from code changes the cards without calling back")
+        func programmaticExpansion() throws {
+            gallery.exhibits = exhibits(0 ..< 3, estimatedContentHeight: 50)
+            showGallery()
+            var changeCount = 0
+            gallery.onExpansionChange = { _, _ in changeCount += 1 }
+
+            gallery.setExpanded(false, for: 1)
+            windowHost.layout()
+            #expect(!gallery.isExpanded(1))
+            #expect(gallery.isExpanded(2))
+            #expect(!gallery.isExpanded(99))
+            #expect(try cardView(1).frame.height == 36)
+            #expect(try cardView(1).headerView.disclosureButton.state == .off)
+            #expect(gallery.children.count == 2)
+
+            gallery.setAllExpanded(false)
+            windowHost.layout()
+            #expect(cardViews.map(\.frame.height) == [36, 36, 36])
+            #expect(gallery.children.isEmpty)
+
+            gallery.setAllExpanded(true)
+            windowHost.layout()
+            #expect(cardViews.map(\.frame.height) == [95, 95, 95])
+            #expect(gallery.children.count == 3)
+            #expect(changeCount == 0)
+        }
+
+        @Test("A click on the disclosure button collapses or expands the card and calls back")
+        func disclosureButton() throws {
+            gallery.exhibits = exhibits(0 ..< 2, estimatedContentHeight: 50)
+            showGallery()
+            var changes: [String] = []
+            gallery.onExpansionChange = { [gallery] identifiers, isExpanded in
+                #expect(identifiers.allSatisfy { gallery.isExpanded($0) == isExpanded })
+                changes.append("\(identifiers) \(isExpanded)")
+            }
+
+            try clickDisclosureButton(ofCard: 1)
+            #expect(try cardView(1).frame.height == 36)
+            #expect(gallery.contentViewController(for: 1) == nil)
+
+            try clickDisclosureButton(ofCard: 1)
+            #expect(try cardView(1).frame.height == 95)
+            #expect(gallery.contentViewController(for: 1) != nil)
+            #expect(changes == ["[1] false", "[1] true"])
+        }
+
+        @Test("A gallery can be set up before its view loads")
+        func beforeLoading() throws {
+            gallery.exhibits = exhibits(0 ..< 3, estimatedContentHeight: 50)
+            gallery.setAllExpanded(false)
+            gallery.setExpanded(true, for: 2)
+            gallery.reloadContent(of: [2])
+            gallery.backgroundColor = .windowBackgroundColor
+            gallery.cardBackgroundColor = .systemBrown
+            #expect(gallery.isExpanded(2))
+            #expect(!gallery.isExpanded(0))
+            #expect(gallery.contentViewController(for: 2) == nil)
+            #expect(!gallery.isViewLoaded)
+            #expect(contentLog.identifiers.isEmpty)
+
+            showGallery()
+            #expect(cardViews.map(\.frame.height) == [36, 36, 95])
+            #expect(contentLog.identifiers == [2])
+            #expect(try cardView(0).platterView.backgroundColor == .systemBrown)
+        }
+
+        // MARK: Memory
+
+        @Test("A gallery that goes away leaves nothing behind")
+        func release() throws {
+            weak var releasedGallery: ExhibitGalleryViewController<Int>?
+            weak var releasedDocumentView: ExhibitGalleryDocumentView?
+            weak var releasedContent: NSViewController?
+            let releasedWindowHost = TestWindowHost()
+            autoreleasepool {
+                let gallery = ExhibitGalleryViewController<Int>()
+                gallery.exhibits = [exhibit(0, estimatedContentHeight: 50)]
+                releasedWindowHost.host(gallery)
+                releasedWindowHost.window.setContentSize(NSSize(width: 420, height: 500))
+                releasedWindowHost.layout()
+                releasedGallery = gallery
+                releasedDocumentView = gallery.documentView
+                releasedContent = gallery.contentViewController(for: 0)
+                #expect(releasedContent != nil)
+                releasedWindowHost.tearDown()
+            }
+            #expect(releasedGallery == nil)
+            #expect(releasedDocumentView == nil)
+            #expect(releasedContent == nil)
+        }
+    }
+}
