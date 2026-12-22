@@ -658,7 +658,7 @@ C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验
    - 验收：运行 `queued-build swift test --filter IDEKitTests.*Adapter` → 退出码 0，全部通过
    - 证据：`swift test --filter "CoreAdaptersTests|TestingSupportTests"` 退出码 0，0 警告，4 项核心适配器测试 + 2 项测试支持测试全绿。
 
-8. **实现 `IDEKit` 查找适配器与展示/画布辅助组件** —— 改动地图第 25–28 行及对应测试
+8. **实现 `IDEKit` 查找适配器与展示/画布辅助组件** —— 改动地图第 25–28 行及对应测试（已完成）
    - 依赖：步骤 3
    - 行为：
      - `FindModePathControlAdapter` 禁用根节点点击、非默认项高亮强调色、点击先还原 `selectedItem`；`FindQueryFieldMenuAdapter` 正确管理模式插入项与最近查询菜单
@@ -666,7 +666,7 @@ C2. **检查点：双 `AppleInternal` trait 构型编译与核心视图回归验
      - `CommonLoadingView` 初始隐藏、按背景亮度切换 spinner 外观且 `updateLayer` 不触发重绘循环；`NSView+Skeleton` 屏蔽并恢复 `NSTextView` 编辑态；`SkeletonPlaceholderView` 跨窗口重启脉冲动画
      - `CanvasControlsView` 使用 `AppKitPlus.NSEffectView` 底板且保持 40 pt 缩放按钮定宽；`IconTitleTagRowLayout` 像素取整并使用真实 `Label` 行高缓存
    - 验收：运行 `queued-build swift test --filter IDEKitTests` → 退出码 0，全部通过
-   - 证据：（实现时填）
+   - 证据：`swift test --filter IDEKitTests` 退出码 0，0 警告，25 tests in 6 suites passed（含 7 项步骤 8 新增测试）。
 
 9. **编写库使用指南、回归契约维护说明与仓库索引** —— 改动地图第 29–30 行
    - 依赖：步骤 7、8
