@@ -591,7 +591,7 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
    - 验收：分别运行默认构型与 `--disable-default-traits` 的 `queued-build swift build --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码均为 0、0 警告
    - 证据：默认与 `--disable-default-traits` 下 `USING_LOCAL_DEPENDENCIES=1 queued-build swift test` 退出码均为 0，3 个测试套件（3 个测试）在两构型下均 0 警告通过。
 
-2. **实现 `IDEKitCore` 多分栏编辑区布局与泛型状态机** —— 改动地图第 2–6 行及 `IDEKitCoreTests` 编辑区测试
+2. **实现 `IDEKitCore` 多分栏编辑区布局与泛型状态机** —— 改动地图第 2–6 行及 `IDEKitCoreTests` 编辑区测试（已完成）
    - 依赖：步骤 1
    - 行为：
      - `EditorLayout` 满足两层分栏插入、折叠回根、转置、循环焦点与精确 `splitsToEqualize` 判定
@@ -599,7 +599,7 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
      - `EditorArea<Entry>` 保持三大结构不变量、关闭唯一窗格清空留壳、`⌘W` 三级关闭次序、`tabIdentifierToBringForward` 与 `historyIndex(afterStackShrankTo:)`
      - `EditorPaneBarMetrics` 与 `EditorTabStripMetrics` 符合 Xcode 27.2 精确像素测量与零宽度除零保护
    - 验收：运行 `queued-build swift test --filter IDEKitCoreTests.Editor` → 退出码 0，编辑区全部测试套件通过
-   - 证据：（实现时填）
+   - 证据：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --filter IDEKitCoreTests.Editor` 退出码 0，0 警告，7 tests in 2 suites passed。
 
 3. **实现 `IDEKitCore` 活动汇报调度、导航器过滤、排序与 `RowText`** —— 改动地图第 7–12 行及对应测试
    - 依赖：步骤 1
