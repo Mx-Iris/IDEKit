@@ -18,7 +18,7 @@ enum NavigationOverlayInput {
 ///
 /// It takes the keyboard while it is up, and leaves the covered window main and its first responder
 /// alone. Everything the user does goes to `inputHandler`, and nothing gets past the overlay.
-final class NavigationOverlayWindow: NSWindow {
+class NavigationOverlayWindow: NSWindow {
     /// How far the overlay reaches past the covered window on every side, for a bar along its edge.
     private static let parentWindowOutset: CGFloat = 10
 
@@ -29,6 +29,10 @@ final class NavigationOverlayWindow: NSWindow {
     private let targetAccessibilityElement = NavigationOverlayAccessibilityElement()
 
     var inputHandler: ((NavigationOverlayInput) -> Void)?
+
+    /// Whether a key went down while the overlay was up. Repeats before that come from the shortcut that
+    /// brought it up, still held: ⌘J, say, whose J would run the highlight down.
+    private var hasSeenKeyPress = false
 
     /// `title` tells what the choice is for. Only VoiceOver reads it, since the window has no title bar.
     init(title: String) {
@@ -115,7 +119,11 @@ final class NavigationOverlayWindow: NSWindow {
     }
 
     private func handleKeyDown(_ event: NSEvent) {
-        guard event.type == .keyDown, let input = input(forKeyDown: event) else { return }
+        guard event.type == .keyDown else { return }
+        if !event.isARepeat {
+            hasSeenKeyPress = true
+        }
+        guard hasSeenKeyPress, let input = input(forKeyDown: event) else { return }
         inputHandler?(input)
     }
 
@@ -133,9 +141,7 @@ final class NavigationOverlayWindow: NSWindow {
         case .downArrow: return move(.down)
         case .leftArrow: return move(.left)
         case .rightArrow: return move(.right)
-        case .carriageReturn, .enter:
-            // A repeat may come from the Return that brought up the overlay.
-            return event.isARepeat ? nil : .confirm
+        case .carriageReturn, .enter: return .confirm
         default: break
         }
 
@@ -144,8 +150,6 @@ final class NavigationOverlayWindow: NSWindow {
             return .cancel
         }
         guard event.modifierFlags.isDisjoint(with: [.control, .option]) else { return nil }
-        // A repeat may come from the ⌘J that brought up the overlay.
-        guard !(isCommandHeld && event.isARepeat) else { return nil }
         return switch characters {
         case "h": move(.left)
         case "j": move(.down)

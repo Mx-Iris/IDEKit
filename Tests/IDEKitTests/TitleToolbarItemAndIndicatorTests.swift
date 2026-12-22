@@ -374,10 +374,14 @@ struct TitleToolbarItemAndIndicatorTests {
         #expect(item.segmentedControl.menu(forSegment: NavigationHistoryToolbarItem.backwardSegmentIndex) === item.backwardHistoryMenu)
         #expect(item.segmentedControl.menu(forSegment: NavigationHistoryToolbarItem.forwardSegmentIndex) == nil)
 
+        // Sends the action instead of calling `performClick(_:)`, which makes the test process handle
+        // events: macOS 27.2 then ends it a moment later, with exit status 0 and the remaining tests not
+        // run. A momentary control names a segment only during a real click, so it is not one here.
+        item.segmentedControl.trackingMode = .selectOne
         item.segmentedControl.selectedSegment = NavigationHistoryToolbarItem.backwardSegmentIndex
-        item.segmentedControl.performClick(nil)
+        item.segmentedControl.sendAction(item.segmentedControl.action, to: item.segmentedControl.target)
         item.segmentedControl.selectedSegment = NavigationHistoryToolbarItem.forwardSegmentIndex
-        item.segmentedControl.performClick(nil)
+        item.segmentedControl.sendAction(item.segmentedControl.action, to: item.segmentedControl.target)
         #expect(wentBackwardCount == 1)
         #expect(wentForwardCount == 1)
     }

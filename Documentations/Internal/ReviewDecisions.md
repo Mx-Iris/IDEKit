@@ -58,3 +58,13 @@
 | NO-R1-2 | `Sources/IDEKit/NavigationOverlay/NavigationOverlay.swift` | 窗口已经关闭、最小化或 `orderOut` 时调用 `selectTarget(in:)`，浮层不出现，调用一直不返回 | 已修 | 先查 `window.isVisible`，不在屏幕上就立刻返回 `nil`；测试窗口从不上屏，用任务局部值 `NavigationOverlayRequirements.needsWindowOnScreen` 关掉检查；回归测试：`windowOffScreen` | 2026-12-22 |
 | NO-R1-3 | `Sources/IDEKit/NavigationOverlay/NavigationOverlaySession.swift` | `orderOut` 靠遮挡状态通知得知，窗口原本被完全遮住时收不到 | 已修 | 探针实测 `orderOut` 时遮挡通知不来，而 `isVisible` 的 KVO 当场触发，改为观察后者；回归测试：`cancellation(.coveredWindowOrderedOut)` 改用真实的 `orderOut` | 2026-12-22 |
 | NO-R1-4 | `Documentations/Evolutions/draft-navigation-overlay.md` | 「测试约束」写的内部方法与实际测试方式不符 | 已修 | 改成现状：把构造的 `NSEvent` 直接交给窗口或视图的方法 | 2026-12-22 |
+
+## 2026-12-22 — `draft-navigation-overlay` 第 2 轮独立审查
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| NO-R2-1 | `Sources/IDEKit/NavigationOverlay/NavigationOverlay+EditorPane.swift` | 整组的边改名只看视图是否还在窗口里，宿主用隐藏视图关分栏时仍返回以已关分栏命名的目标（NO-R1-1 只修了一半） | 已修 | 改按可见区域非空判断，与会话一致；回归测试：`edgeOfSplitWithClosedLastPane` 加上隐藏视图的情形 | 2026-12-22 |
+| NO-R2-2 | `Sources/IDEKit/NavigationOverlay/NavigationOverlaySession.swift` | 弹出前的 `layoutIfNeeded()` 里宿主若结束了选择，浮层窗口仍会弹出且关不掉 | 已修 | 布局后先查会话是否还在进行；回归测试：`endingDuringLayout` | 2026-12-22 |
+| NO-R2-3 | `Sources/IDEKit/NavigationOverlay/NavigationOverlayWindow.swift` | 只挡带 ⌘ 的重复字母，先松开 ⌘ 时高亮仍会一路往下走 | 已修 | 浮层里新按下过键之前，重复事件一律不理；回归测试：`repeatsOfTheShortcutAreIgnored` | 2026-12-22 |
+| NO-R2-4 | `Tests/IDEKitTests/NavigationOverlayTests.swift` | `coveredWindowBecomingKeyFirst` 没有断言浮层请求成为 key，删掉那行实现测试照样通过 | 已修 | 用记录 `makeKey()` 次数的浮层窗口补上断言，并确认删掉实现后变红 | 2026-12-22 |
+| NO-V-1 | `Tests/IDEKitTests/TitleToolbarItemAndIndicatorTests.swift` | 旧用例 `navigationHistoryToolbarItemContracts` 调 `performClick(_:)`，约 35 ms 后测试进程被系统以退出码 0 结束，尚未跑完的浮层测试悄悄不跑（验证时发现，非审查者报告） | 已修 | 改为直接发送动作；修后两种配置共连跑 8 次，每次三条汇总行齐全。`AGENTS.md` 写明只看退出码不够 | 2026-12-22 |

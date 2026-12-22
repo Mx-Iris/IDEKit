@@ -41,12 +41,18 @@ final class NavigationOverlaySession: NSObject {
     private var hasOverlayBeenKey = false
 
     /// Expects at least one target, and `initialTargetIndex` to be the index of one.
-    init(targets: [NavigationOverlayTarget<Int>], initialTargetIndex: Int, accessibilityTitle: String) {
+    /// `overlayWindow` is given only by tests.
+    init(
+        targets: [NavigationOverlayTarget<Int>],
+        initialTargetIndex: Int,
+        accessibilityTitle: String,
+        overlayWindow: NavigationOverlayWindow? = nil
+    ) {
         self.targets = targets
         highlightedTargetIndex = initialTargetIndex
-        overlayWindow = NavigationOverlayWindow(title: accessibilityTitle)
+        self.overlayWindow = overlayWindow ?? NavigationOverlayWindow(title: accessibilityTitle)
         super.init()
-        overlayWindow.inputHandler = { [weak self] input in
+        self.overlayWindow.inputHandler = { [weak self] input in
             self?.handle(input)
         }
     }
@@ -63,6 +69,8 @@ final class NavigationOverlaySession: NSObject {
         startObserving(parentWindow)
 
         parentWindow.layoutIfNeeded()
+        // The layout may have run code of the host's that ended the selection.
+        guard self.parentWindow != nil else { return }
         overlayWindow.present(over: parentWindow)
         updateHighlight(animated: false)
     }

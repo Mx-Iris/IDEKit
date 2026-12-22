@@ -18,6 +18,25 @@ private final class KeyRecordingWindow: NSWindow {
     }
 }
 
+private final class KeyRecordingOverlayWindow: NavigationOverlayWindow {
+    private(set) var makeKeyCount = 0
+
+    override func makeKey() {
+        makeKeyCount += 1
+        super.makeKey()
+    }
+}
+
+/// Runs something while its window lays it out.
+private final class LayoutObservingView: NSView {
+    var layoutHandler: (() -> Void)?
+
+    override func layout() {
+        super.layout()
+        layoutHandler?()
+    }
+}
+
 /// A key as `NSEvent` spells it: the characters it types without modifiers.
 struct KeyStroke: Sendable {
     static let returnKey = KeyStroke("\r")
@@ -768,21 +787,30 @@ struct NavigationOverlayTests {
     }
 
     @MainActor
-    @Test("Holding on to the ⌘J that brought up the overlay does not run the highlight down")
-    func repeatedCommandLetterIsIgnored() throws {
+    @Test("Holding on to the shortcut that brought up the overlay does not move the highlight", arguments: [
+        NSEvent.ModifierFlags.command, [],
+    ])
+    func repeatsOfTheShortcutAreIgnored(modifierFlags: NSEvent.ModifierFlags) throws {
         let fixture = PresentedOverlay()
         defer { fixture.tearDown() }
 
-        #expect(fixture.overlayWindow.performKeyEquivalent(
-            with: try keyEvent(KeyStroke("l"), modifierFlags: .command, isRepeat: true)
-        ))
+        // ⌘ may be let go of before the letter.
+        for keyStroke in [KeyStroke("l"), .rightArrow] {
+            #expect(fixture.overlayWindow.performKeyEquivalent(
+                with: try keyEvent(keyStroke, modifierFlags: modifierFlags, isRepeat: true)
+            ))
+        }
         #expect(fixture.session.highlightedTargetIndex == 0)
 
-        // Holding an arrow key, or a letter alone, goes on moving.
-        fixture.overlayWindow.keyDown(with: try keyEvent(.rightArrow, modifierFlags: .command, isRepeat: true))
-        #expect(fixture.session.highlightedTargetIndex == 2)
-        fixture.overlayWindow.keyDown(with: try keyEvent(KeyStroke("h"), isRepeat: true))
-        #expect(fixture.session.highlightedTargetIndex != 2)
+        // A key pressed while the overlay is up goes on moving when held.
+        var moveCount = 0
+        fixture.session.targetIndexForMove = { _, _ in
+            moveCount += 1
+            return nil
+        }
+        fixture.overlayWindow.keyDown(with: try keyEvent(KeyStroke("l")))
+        fixture.overlayWindow.keyDown(with: try keyEvent(KeyStroke("l"), isRepeat: true))
+        #expect(moveCount == 2)
     }
 
     @MainActor
@@ -1189,14 +1217,39 @@ struct NavigationOverlayTests {
     @MainActor
     @Test("An overlay that came up in the background takes the keyboard from its window instead of ending")
     func coveredWindowBecomingKeyFirst() {
-        let fixture = PresentedOverlay()
+        let overlayWindow = KeyRecordingOverlayWindow(title: "Choose where to open")
+        let fixture = PresentedOverlay(overlayWindow: overlayWindow)
         defer { fixture.tearDown() }
+        #expect(overlayWindow.makeKeyCount == 1)
 
         // As when the app is activated. The overlay has not been key yet.
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: fixture.host.window)
         #expect(fixture.results == [])
+        #expect(overlayWindow.makeKeyCount == 2)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: fixture.overlayWindow)
         #expect(fixture.results == [])
+    }
+
+    @MainActor
+    @Test("A selection that ends while its window is laid out for it puts up no overlay")
+    func endingDuringLayout() {
+        let (host, rootView) = makeHost()
+        defer { host.tearDown() }
+        let observingView = LayoutObservingView(frame: rootView.bounds)
+        rootView.addSubview(observingView)
+        let session = NavigationOverlaySession(
+            targets: [NavigationOverlayTarget(id: 0, views: [rootView], accessibilityLabel: "Pane")],
+            initialTargetIndex: 0,
+            accessibilityTitle: "Choose where to open"
+        )
+        observingView.layoutHandler = { session.finish(with: nil) }
+        observingView.needsLayout = true
+
+        var results: [Int?] = []
+        session.present(over: host.window) { results.append($0) }
+        #expect(results == [nil])
+        #expect(host.window.childWindows?.isEmpty ?? true)
+        session.overlayWindow.dismiss(returningKeyStatus: false)
     }
 
     @MainActor
@@ -1514,14 +1567,18 @@ struct NavigationOverlayTests {
     }
 
     @MainActor
-    @Test("The edge of a split whose last pane was closed meanwhile is named by one that is left", .timeLimit(.minutes(1)))
-    func edgeOfSplitWithClosedLastPane() async throws {
+    @Test("The edge of a split whose last pane was closed meanwhile is named by one that is left", .timeLimit(.minutes(1)), arguments: [true, false])
+    func edgeOfSplitWithClosedLastPane(removesView: Bool) async throws {
         let fixture = EditorPaneFixture()
         defer { fixture.tearDown() }
         let selection = Task { await fixture.selectTarget(startingAt: upperPane) }
         let overlayWindow = try await presentedOverlayWindow(over: fixture.host.window)
 
-        fixture.paneViews[lowerPane]?.removeFromSuperview()
+        if removesView {
+            fixture.paneViews[lowerPane]?.removeFromSuperview()
+        } else {
+            fixture.paneViews[lowerPane]?.isHidden = true
+        }
         overlayWindow.keyDown(with: try keyEvent(.rightArrow))
         overlayWindow.keyDown(with: try keyEvent(.returnKey))
         // Named by the closed pane, it would be no place in the layout any more, and nothing would open.
@@ -1637,7 +1694,11 @@ private final class PresentedOverlay {
     var overlayWindow: NavigationOverlayWindow { session.overlayWindow }
     var highlightView: NavigationOverlayHighlightView { session.overlayWindow.highlightView }
 
-    init(appearanceName: NSAppearance.Name = .aqua, initialTargetIndex: Int = 0) {
+    init(
+        appearanceName: NSAppearance.Name = .aqua,
+        initialTargetIndex: Int = 0,
+        overlayWindow: NavigationOverlayWindow? = nil
+    ) {
         host = TestWindowHost(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
             styleMask: [.borderless, .resizable],
@@ -1673,7 +1734,8 @@ private final class PresentedOverlay {
                 ),
             ],
             initialTargetIndex: initialTargetIndex,
-            accessibilityTitle: "Choose where to open"
+            accessibilityTitle: "Choose where to open",
+            overlayWindow: overlayWindow
         )
         session.present(over: host.window) { [unowned self] result in
             results.append(result)

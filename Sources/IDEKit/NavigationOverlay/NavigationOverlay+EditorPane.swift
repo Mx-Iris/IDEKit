@@ -56,14 +56,13 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
         guard let selectedTarget = await overlay.selectTarget(in: window) else { return nil }
 
         // The edge of a child split goes by the split's last pane. If that one was closed meanwhile, any
-        // pane that is left names the same place.
-        if case .newPane(let placement, relativeTo: let namingPaneIdentifier) = selectedTarget,
-           paneViews[namingPaneIdentifier]?.window !== window,
-           let remainingPaneIdentifier = layout.paneIdentifiers(spannedBy: selectedTarget)
-               .last(where: { paneViews[$0]?.window === window }) {
-            return .newPane(placement, relativeTo: remainingPaneIdentifier)
-        }
-        return selectedTarget
+        // pane that is left names the same place. A host may also close a pane by hiding its view.
+        guard case .newPane(let placement, _) = selectedTarget,
+              let remainingPaneIdentifier = layout.paneIdentifiers(spannedBy: selectedTarget).last(where: {
+                  paneViews[$0].map { !NavigationOverlayGeometry.area(of: [$0], in: window).isEmpty } ?? false
+              })
+        else { return selectedTarget }
+        return .newPane(placement, relativeTo: remainingPaneIdentifier)
     }
 
     /// The targets of `layout` that have a view, in its order. The edge of a child split has one as long

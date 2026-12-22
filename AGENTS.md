@@ -26,6 +26,7 @@
   ```bash
   queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public
   ```
+- An exit status of 0 is not enough: the output must also hold three `Test run with … tests … passed` lines, one per test target. On macOS 27.2 the system ends a test process a moment after it starts handling events, with status 0 and the rest of its tests not run. So tests never call `performClick(_:)` and never post events; send the action, or hand the event to the view's or window's own method.
 - Local dependency override: prefix with `USING_LOCAL_DEPENDENCIES=1` when testing against a sibling `UIFoundation` checkout (`AppKitPlus-Release` is declared via remote URL to match `UIFoundation`'s package identity without SwiftPM identity warnings).
 
 ## Example App
