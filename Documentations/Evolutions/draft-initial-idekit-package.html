@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 初始化共享桌面 IDE 壳层包 IDEKit</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 初始化共享桌面 IDE 壳层包 IDEKit</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-initial-idekit-package.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decisions">已定核心决策</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研与动机</a></li>
+    <li><a href="#impact">影响与非目标</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>新建独立 macOS SwiftPM 共享库包 <code>IDEKit</code>（<code>/Volumes/Repositories/Private/Personal/Library/macOS/IDEKit</code>），将 <code>RuntimeViewer</code> 打磨成熟的桌面 IDE 壳层抽离为零 <code>RxSwift</code>、零 <code>CocoaCoordinator</code>、零业务依赖的两层产物：纯 Swift 的 <code>IDEKitCore</code>（多分栏编辑区泛型状态机、活动汇报调度、导航器文本过滤、排序与语义行文本）与 AppKit 层的 <code>IDEKit</code>（工具栏标题进度环、活动胶囊与选择器、分栏与导航器容器、脱 Rx 的 <code>AppKitPlus</code> 控件适配器以及加载/画布辅助），供 <code>Machina</code> 与 <code>RuntimeViewer</code> 直接共用。</p>
+</section>
+
+<section id="decisions">
+  <h2>已定核心决策与待批准项</h2>
+  <div class="callout">
+    <p class="callout-title">提案已批准（Accepted），正在按 9 步加 3 检查点实现</p>
+    <ol>
+      <li><strong>编辑区状态机</strong>：<code>IDEKitCore</code> 泛型化整套 <code>EditorArea&lt;Entry&gt;</code>、<code>EditorPane</code>、<code>DocumentTab</code>、<code>NavigationHistory</code> 与 <code>TabBarSnapshot</code>。</li>
+      <li><strong>模糊过滤依赖</strong>：<code>IDEKitCore</code> 保持零第三方依赖，经 <code>FilterMatching</code> 协议注入匹配后端，顺手修复 <code>OpenQuicklyRanking</code> 无序 range 与次级权重问题。</li>
+      <li><strong>私有特性边界</strong>：<code>IDEKit</code> 声明默认开启的 <code>AppleInternal</code> trait 透传给 <code>UIFoundation</code>，关闭时优雅退化为公开 AppKit 实现。</li>
+      <li><strong>首版范围与工序</strong>：一次收齐核心壳层与 Popover / HistoryToolbarItem / Find / <code>RowTextStyle</code> 配套套件；启用「带验收」，分 9 步加 3 个检查点逐片实测。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>已有依赖 / 下游</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 370" role="img" aria-label="IDEKit package and target architecture">
+    <rect class="group" x="10" y="10" width="640" height="350" rx="10"/>
+    <text class="group-label" x="24" y="32">IDEKit Package (Swift 6, .macOS(.v14), default trait: AppleInternal)</text>
+
+    <rect class="box-added" x="28" y="48" width="290" height="190" rx="8"/>
+    <text x="42" y="70">product IDEKitCore</text>
+    <text class="caption" x="42" y="88">Zero third-party deps · Zero AppKit</text>
+    <text class="caption" x="42" y="114">• EditorArea: Layout, Area&lt;Entry&gt;, History, TabBarSnapshot</text>
+    <text class="caption" x="42" y="134">• Activity: RunTracker, Selector, ToolbarActivityState</text>
+    <text class="caption" x="42" y="154">• Filtering: NavigatorTextFilter, FilterMatching, Ranking</text>
+    <text class="caption" x="42" y="174">• Presentation: RowText</text>
+    <text class="caption" x="42" y="216">Platform-agnostic pure Swift state &amp; rules</text>
+
+    <rect class="box-added" x="342" y="48" width="290" height="190" rx="8"/>
+    <text x="356" y="70">product IDEKit</text>
+    <text class="caption" x="356" y="88">@_exported import IDEKitCore · Zero Rx / SnapKit</text>
+    <text class="caption" x="356" y="114">• Toolbar: TitleItem, ActivityView, PopoverPicker</text>
+    <text class="caption" x="356" y="134">• Containers: EditorSplitView, NavigatorTabVC</text>
+    <text class="caption" x="356" y="154">• Adapters: TabBar, JumpBar, FilterField, Popover, Find</text>
+    <text class="caption" x="356" y="174">• Presentation: RowTextStyle, Loading, Skeleton, RowLayout</text>
+    <text class="caption" x="356" y="194">• Canvas: CanvasControlsView (NSEffectView)</text>
+
+    <rect class="box-added" x="28" y="264" width="604" height="78" rx="8"/>
+    <text x="42" y="288">TestingSupport + IDEKitCoreTests + IDEKitTests</text>
+    <text class="caption" x="42" y="308">TestWindowHost · InMemoryFilterFieldStateStore · Metal divider ghost test · tr_TR subprocess test</text>
+    <text class="caption" x="42" y="326">Verified under both default (AppleInternal ON) and --disable-default-traits (AppleInternal OFF)</text>
+
+    <rect class="group" x="680" y="10" width="310" height="170" rx="10"/>
+    <text class="group-label" x="694" y="32">Upstream Dependencies</text>
+    <rect class="box-kept" x="698" y="48" width="274" height="52" rx="6"/>
+    <text x="712" y="70">UIFoundation (main -&gt; 0.56.0)</text>
+    <text class="caption" x="712" y="88">traits: AppKitPlus, conditional AppleInternal</text>
+    <rect class="box-kept" x="698" y="112" width="274" height="52" rx="6"/>
+    <text x="712" y="134">AppKitPlus-Release (&gt;= 0.28.0)</text>
+    <text class="caption" x="712" y="152">NSTabBar, NSPopUpPathControl, NSEffectView...</text>
+
+    <rect class="group" x="680" y="196" width="310" height="164" rx="10"/>
+    <text class="group-label" x="694" y="218">Future Downstream Consumers</text>
+    <rect class="box-kept" x="698" y="234" width="274" height="50" rx="6"/>
+    <text x="712" y="256">Machina</text>
+    <text class="caption" x="712" y="274">@Observable + swift-navigation (direct closures)</text>
+    <rect class="box-kept" x="698" y="294" width="274" height="50" rx="6"/>
+    <text x="712" y="316">RuntimeViewer</text>
+    <text class="caption" x="712" y="334">Thin host-side .rx wrappers over IDEKit</text>
+
+    <path class="arrow" d="M 342 142 L 318 142"/>
+    <path class="arrow" d="M 632 82 L 698 74"/>
+    <path class="arrow" d="M 632 138 L 698 138"/>
+    <path class="arrow arrow-weak" d="M 698 259 L 650 212"/>
+    <path class="arrow arrow-weak" d="M 698 319 L 650 230"/>
+  </svg>
+  </div>
+  <p class="figure-caption">图 1：IDEKit 包结构、AppleInternal 特性透传与上下游边界。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 240" role="img" aria-label="Core data flows for editor area and activity reporting">
+    <rect class="group" x="10" y="10" width="980" height="104" rx="10"/>
+    <text class="group-label" x="24" y="30">Editor Area &amp; Adapter Loop</text>
+    <rect class="box-added" x="26" y="44" width="215" height="54" rx="6"/>
+    <text x="38" y="66">AppKitPlus Adapters</text>
+    <text class="caption" x="38" y="84">TabBar / JumpBar / FilterField</text>
+    <rect class="box-kept" x="278" y="44" width="165" height="54" rx="6"/>
+    <text x="290" y="66">Host Router / VM</text>
+    <text class="caption" x="290" y="84">Closures (zero Rx)</text>
+    <rect class="box-added" x="480" y="44" width="215" height="54" rx="6"/>
+    <text x="492" y="66">EditorArea&lt;Entry&gt;</text>
+    <text class="caption" x="492" y="84">Layout, Panes, Focus, History</text>
+    <rect class="box-added" x="732" y="44" width="240" height="54" rx="6"/>
+    <text x="744" y="66">TabBarSnapshot / UI Apply</text>
+    <text class="caption" x="744" y="84">Identity-preserving diff &amp; focus dim</text>
+    <path class="arrow" d="M 241 71 L 278 71"/>
+    <path class="arrow" d="M 443 71 L 480 71"/>
+    <path class="arrow" d="M 695 71 L 732 71"/>
+
+    <rect class="group" x="10" y="126" width="980" height="104" rx="10"/>
+    <text class="group-label" x="24" y="146">Activity Reporting &amp; Toolbar Display Pipeline</text>
+    <rect class="box-added" x="26" y="160" width="200" height="54" rx="6"/>
+    <text x="38" y="182">ActivityRunTracker</text>
+    <text class="caption" x="38" y="200">[ActivityWorkItem] -&gt; Report</text>
+    <rect class="box-added" x="260" y="160" width="220" height="54" rx="6"/>
+    <text x="272" y="182">ActivityReportSelector</text>
+    <text class="caption" x="272" y="200">4s delay · 3s dwell · user-first</text>
+    <rect class="box-added" x="514" y="160" width="200" height="54" rx="6"/>
+    <text x="526" y="182">ToolbarActivityState</text>
+    <text class="caption" x="526" y="200">Priority-ordered segments</text>
+    <rect class="box-added" x="748" y="160" width="224" height="54" rx="6"/>
+    <text x="760" y="182">TitleItem / ActivityView</text>
+    <text class="caption" x="760" y="200">macOS 27 ring · &lt;27 capsule</text>
+    <path class="arrow" d="M 226 187 L 260 187"/>
+    <path class="arrow" d="M 480 187 L 514 187"/>
+    <path class="arrow" d="M 714 187 L 748 187"/>
+  </svg>
+  </div>
+  <p class="figure-caption">图 2：编辑区双向闭环与活动汇报调度数据流。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>IDEKit 新增组件</li>
+    <li><i class="swatch swatch-kept"></i>消费 App 宿主 / 系统框架</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 420" role="img" aria-label="IDE window shell wireframe">
+    <rect class="group" x="10" y="10" width="980" height="400" rx="10"/>
+    <text class="group-label" x="24" y="30">HostWindowController : NSWindowController</text>
+
+    <rect class="box-kept" x="24" y="42" width="952" height="68" rx="6"/>
+    <text x="36" y="60">NSToolbar</text>
+    <rect class="box-added" x="36" y="68" width="170" height="32" rx="5"/>
+    <text x="46" y="88">NavigationHistoryItem</text>
+    <rect class="box-added" x="218" y="68" width="248" height="32" rx="5"/>
+    <text x="228" y="88">TitleToolbarItem + Ring</text>
+    <rect class="box-added" x="540" y="68" width="424" height="32" rx="5"/>
+    <text x="552" y="88">ToolbarActivityView [ToolbarPopoverPicker | Segments ○]</text>
+
+    <rect class="box-added" x="24" y="122" width="268" height="274" rx="6"/>
+    <text x="36" y="142">NavigatorTabViewController</text>
+    <text class="caption" x="36" y="158">NSLayerBackedViewController</text>
+    <rect class="box-added" x="36" y="168" width="244" height="36" rx="5"/>
+    <text x="46" y="185">ScrollPocketBarView / Fallback</text>
+    <text class="caption" x="46" y="198">NSSegmentedControl / AreaSegmentedControl</text>
+    <rect class="box-kept" x="36" y="212" width="244" height="122" rx="5"/>
+    <text x="46" y="230">NSTabView (noTabsNoBorder)</text>
+    <text class="caption" x="46" y="248">IDENavigationController (bar hidden)</text>
+    <text class="caption" x="46" y="266">Host List + IconTitleTagRowLayout</text>
+    <text class="caption" x="46" y="284">RowTextStyle (.list / .findResult)</text>
+    <text class="caption" x="46" y="302">FindModePathControl / QueryMenuAdapter</text>
+    <rect class="box-added" x="36" y="344" width="244" height="40" rx="5"/>
+    <text x="46" y="362">NavigatorTextFilterFieldAdapter</text>
+    <text class="caption" x="46" y="376">NSFilterTokenField + StateStore</text>
+
+    <rect class="box-added" x="304" y="122" width="672" height="274" rx="6"/>
+    <text x="316" y="142">EditorSplitView : NSSplitView</text>
+    <text class="caption" x="316" y="158">3pt top-safe-area clipped divider · macOS 27 ghost-free redraw</text>
+
+    <rect class="box-kept" x="316" y="168" width="320" height="216" rx="5"/>
+    <text x="326" y="186">Pane 1 (Focused)</text>
+    <rect class="box-added" x="326" y="194" width="300" height="32" rx="4"/>
+    <text x="336" y="214">NSTabBar · EditorTabBarAdapter</text>
+    <rect class="box-added" x="326" y="232" width="300" height="32" rx="4"/>
+    <text x="336" y="252">EditorJumpBarPathControl + Adapter</text>
+    <rect class="box-added" x="326" y="272" width="300" height="46" rx="4"/>
+    <text x="336" y="290">CommonLoadingView</text>
+    <text class="caption" x="336" y="306">Safe-area spinner · auto luminance appearance</text>
+    <rect class="box-added" x="326" y="326" width="300" height="46" rx="4"/>
+    <text x="336" y="344">CanvasControlsView</text>
+    <text class="caption" x="336" y="360">AppKitPlus.NSEffectView platter · 40pt zoom btn</text>
+
+    <rect class="box-kept" x="646" y="168" width="318" height="216" rx="5"/>
+    <text x="656" y="186">Pane 2 (Unfocused) &amp; Popover</text>
+    <rect class="box-added" x="656" y="194" width="298" height="32" rx="4"/>
+    <text x="666" y="214">NSTabBar (alpha 0.55) · JumpBar (secondary)</text>
+    <rect class="box-added" x="656" y="234" width="298" height="46" rx="4"/>
+    <text x="666" y="252">SkeletonPlaceholderView / NSView+Skeleton</text>
+    <text class="caption" x="666" y="268">Pulse shimmer · restarts on window move</text>
+    <rect class="box-added" x="656" y="290" width="298" height="82" rx="4"/>
+    <text x="666" y="310">NavigationPopoverAdapter</text>
+    <text class="caption" x="666" y="328">NSNavigationPopoverController (max 366pt)</text>
+    <text class="caption" x="666" y="346">PopoverMenuItemCellView (check + icon + match)</text>
+    <text class="caption" x="666" y="364">Timestamp guard prevents double-reopen</text>
+  </svg>
+  </div>
+  <p class="figure-caption">图 3：典型三栏桌面 IDE 窗口装配线框图。</p>
+
+  <div class="tree">
+  <ul>
+    <li><span class="node">HostWindowController <span class="type">: NSWindowController</span></span>
+      <ul>
+        <li><span class="node">NSToolbar</span>
+          <ul>
+            <li><span class="node node-added">NavigationHistoryToolbarItem <span class="type">: NSToolbarItem</span></span><span class="note">action: onGoBackward / onGoForward, long-press NSMenu</span></li>
+            <li><span class="node node-added">TitleToolbarItem <span class="type">: NSToolbarItem</span></span><span class="note">compressedMinSize, prefersWholeText</span>
+              <ul>
+                <li><span class="node node-added">TitleActivityIndicatorView <span class="type">: NSView</span></span><span class="note">state: ToolbarActivityState</span>
+                  <ul>
+                    <li><span class="node node-added">CollapsibleProgressLayer <span class="type">: CALayer</span></span></li>
+                  </ul>
+                </li>
+                <li><span class="node node-added">TitleDocumentIcon <span class="type">: NSView</span></span></li>
+              </ul>
+            </li>
+            <li><span class="node node-added">ToolbarActivityView <span class="type">: NSControl</span></span><span class="note">state: ToolbarActivityState</span>
+              <ul>
+                <li><span class="node node-added">ToolbarPopoverPicker <span class="type">: NSControl</span></span><span class="note">style: .activityView / .toolbar</span></li>
+                <li><span class="node node-added">ActivityProgressRing <span class="type">: LayerBackedView</span></span></li>
+              </ul>
+            </li>
+            <li><span class="node node-added">ToolbarPopoverPickerToolbarView <span class="type">: NSView</span></span><span class="note">Xcode 27 centered picker</span></li>
+          </ul>
+        </li>
+        <li><span class="node">HostSplitViewController <span class="type">: NSSplitViewController</span></span>
+          <ul>
+            <li><span class="node node-added">NavigatorTabViewController <span class="type">: NSLayerBackedViewController</span></span><span class="note">onUserSelectIndex, setActivity(_:forTabAt:)</span>
+              <ul>
+                <li><span class="node node-added">ScrollPocketBarView / LayerBackedView</span><span class="note">holds NSSegmentedControl or AreaSegmentedControl</span></li>
+                <li><span class="node">NSTabView (noTabsNoBorder)</span>
+                  <ul>
+                    <li><span class="node node-added">IDENavigationController <span class="type">: NSNavigationController</span></span><span class="note">navigationBar.isHidden = true</span></li>
+                    <li><span class="node">NSFilterTokenField</span><span class="note">delegate: NavigatorTextFilterFieldAdapter</span></li>
+                    <li><span class="node">NSFilterSearchField</span><span class="note">delegate: FindQueryFieldMenuAdapter</span></li>
+                    <li><span class="node">NSPopUpPathControl</span><span class="note">delegate: FindModePathControlAdapter</span></li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+            <li><span class="node node-added">EditorSplitView <span class="type">: NSSplitView</span></span><span class="note">3pt top-clipped divider</span>
+              <ul>
+                <li><span class="node">HostEditorPaneViewController</span>
+                  <ul>
+                    <li><span class="node">NSTabBar</span><span class="note">delegate: EditorTabBarAdapter (onSelectTab / onCloseTab / onReorderTabs)</span></li>
+                    <li><span class="node node-added">EditorJumpBarPathControl <span class="type">: NSPopUpPathControl</span></span><span class="note">delegate: EditorJumpBarAdapter (onSelectItem)</span></li>
+                    <li><span class="node node-added">CommonLoadingView <span class="type">: XiblessView</span></span></li>
+                    <li><span class="node node-added">SkeletonPlaceholderView <span class="type">: LayerBackedView</span></span></li>
+                    <li><span class="node node-added">CanvasControlsView <span class="type">: LayerBackedView</span></span><span class="note">platter: AppKitPlus.NSEffectView</span></li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+        <li><span class="node">NSNavigationPopoverController</span><span class="note">delegate: NavigationPopoverAdapter</span>
+          <ul>
+            <li><span class="node node-added">PopoverMenuItemCellView <span class="type">: TableCellView</span></span><span class="note">check + icon + filterMatchRanges</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+  <p class="figure-caption">图 4：视图与适配器层级树（绿色为 IDEKit 新增类型）。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <p>全部文件新建于 <code>/Volumes/Repositories/Private/Personal/Library/macOS/IDEKit</code>：</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Package.swift</code>、<code>.gitignore</code>、<code>LICENSE</code>、<code>AGENTS.md</code>、<code>CLAUDE.md</code>、<code>Sources/IDEKit/IDEKit.swift</code></td><td><span class="tag tag-added">新增</span></td><td>双产物包清单、<code>AppleInternal</code> 默认 trait、本地覆盖与伞文件</td><td>建立零 RxSwift 与 Swift 6 编译基线</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/IDEKitCore/EditorArea/*</code> · <code>EditorLayout</code>, <code>EditorArea&lt;Entry&gt;</code>, <code>NavigationHistory</code>, <code>TabBarSnapshot</code>, <code>Metrics</code></td><td><span class="tag tag-added">新增</span></td><td>独立标识符、两层分栏树、泛型历史栈、多标签窗格状态机与度量</td><td>让 <code>RuntimeViewer</code> 与 <code>Machina</code> 共用编辑区状态机</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/IDEKitCore/Activity/*</code> · <code>ActivityReport</code>, <code>ActivityRunTracker</code>, <code>ActivityReportSelector</code>, <code>ToolbarActivityState</code></td><td><span class="tag tag-added">新增</span></td><td>泛型活动报告、4s/3s 调度器与合并后的优先级分段活动状态</td><td>消除跨模块重复镜像并复刻 Xcode 调度时序</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/IDEKitCore/Filtering/*</code> &amp; <code>Presentation/RowText.swift</code></td><td><span class="tag tag-added">新增</span></td><td>语言无关 <code>NavigatorTextFilter</code>、可插拔 <code>FilterMatching</code>、修复版 <code>OpenQuicklyRanking</code>、<code>RowText</code></td><td>保持零第三方依赖并修复无序 range 与次级分数</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/IDEKit/Toolbar/TitleToolbarItem.swift</code>、<code>TitleActivityIndicatorView.swift</code>、<code>CollapsibleProgressLayer.swift</code>、<code>TitleDocumentIcon.swift</code>、<code>NavigationHistoryToolbarItem.swift</code></td><td><span class="tag tag-added">新增</span></td><td>标题进度环工具栏项与前进/后退历史菜单项（去 SnapKit / SFSymbols）</td><td>保留四组优先级、<code>compressedMinSize</code> 与防空菜单红线</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/IDEKit/Toolbar/ToolbarActivityView.swift</code>、<code>ActivityProgressRing.swift</code>、<code>ToolbarPopoverPicker.swift</code>、<code>ToolbarPopoverPickerToolbarView.swift</code>、<code>PopoverMenuItemCellView.swift</code></td><td><span class="tag tag-added">新增</span></td><td>活动胶囊与泛化双样式路径选择器、弹出菜单单元格</td><td>复刻 Xcode 26/27 活动胶囊与选择器并去业务命名</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/IDEKit/Containers/EditorSplitView.swift</code>、<code>AreaSegmentedControl.swift</code>、<code>NavigatorTabViewController.swift</code></td><td><span class="tag tag-added">新增</span></td><td>3pt 分割线视图、低版本分段条、脱 Rx 导航器容器与 <code>IDENavigationController</code></td><td>固化 macOS 27 残影修复、焦点转发与安全区同步</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/IDEKit/Adapters/EditorTabBarAdapter.swift</code>、<code>EditorJumpBar*.swift</code>、<code>NavigatorTextFilterFieldAdapter.swift</code>、<code>NavigationPopoverAdapter.swift</code></td><td><span class="tag tag-added">新增</span></td><td>四个核心 <code>AppKitPlus</code> 脱 Rx 闭包适配器与可注入过滤存储协议</td><td>保留关闭防抢焦、复原选中项、Clear Recents 与防双击重开</td><td class="numeric">7</td></tr>
+      <tr><td><code>Sources/IDEKit/Adapters/Find*.swift</code>、<code>Presentation/RowTextStyle.swift</code>、<code>CommonLoadingView.swift</code>、<code>NSView+Skeleton.swift</code>、<code>SkeletonPlaceholderView.swift</code>、<code>IconTitleTagRowLayout.swift</code>、<code>Canvas/CanvasControlsView.swift</code></td><td><span class="tag tag-added">新增</span></td><td>查找适配器、文本样式、加载/骨架屏、<code>NSEffectView</code> 画布控制条与手算行布局</td><td>补齐完整 IDE 展示与画布配套能力</td><td class="numeric">8</td></tr>
+      <tr><td><code>Tests/TestingSupport/*</code>、<code>Tests/IDEKitCoreTests/*</code>、<code>Tests/IDEKitTests/*</code></td><td><span class="tag tag-added">新增</span></td><td>测试宿主、内存存储替身、全部 Core 与 AppKit 回归测试</td><td>按步实测验收并永久锁定系统回归红线</td><td class="numeric">1–8</td></tr>
+      <tr><td><code>Documentations/Guides/*</code>、<code>Documentations/Internal/AppKitRegressionContracts.md</code>、<code>Documentations/README.md</code>、<code>README.md</code></td><td><span class="tag tag-added">新增</span></td><td>两份使用指南、回归契约维护说明与包总览</td><td>与代码同批交付配套文档</td><td class="numeric">9</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>IDEKitCore 关键泛型接口（编辑区、活动汇报、过滤与排序）</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">public protocol</span> <span class="token-type">EditorNavigationEntry</span>: <span class="token-type">Hashable</span>, <span class="token-type">Sendable</span> {
+    <span class="token-keyword">func</span> hasSameContent(as other: <span class="token-type">Self</span>) -&gt; <span class="token-type">Bool</span>
+}
+
+<span class="token-keyword">public struct</span> <span class="token-type">EditorArea</span>&lt;<span class="token-type">Entry</span>: <span class="token-type">EditorNavigationEntry</span>&gt;: <span class="token-type">Hashable</span>, <span class="token-type">Sendable</span> {
+    <span class="token-keyword">public private(set) var</span> layout: <span class="token-type">EditorLayout</span>
+    <span class="token-keyword">public private(set) var</span> panes: [<span class="token-type">EditorPaneIdentifier</span>: <span class="token-type">EditorPane</span>&lt;<span class="token-type">Entry</span>&gt;]
+    <span class="token-keyword">public private(set) var</span> focusedPaneIdentifier: <span class="token-type">EditorPaneIdentifier</span>
+    <span class="token-keyword">public var</span> closeTarget: <span class="token-type">CloseTarget</span> { <span class="token-keyword">get</span> }
+    <span class="token-keyword">public mutating func</span> open(_ entry: <span class="token-type">Entry</span>, in destination: <span class="token-type">EditorOpenDestination</span>) -&gt; <span class="token-type">EditorPaneIdentifier</span>
+    <span class="token-keyword">public func</span> shownEntry(matching predicate: (<span class="token-type">Entry</span>) -&gt; <span class="token-type">Bool</span>) -&gt; <span class="token-type">Entry</span>?
+}
+
+<span class="token-keyword">public struct</span> <span class="token-type">ActivityReportSelector</span>&lt;<span class="token-type">Category</span>: <span class="token-type">Hashable</span> &amp; <span class="token-type">Sendable</span>&gt;: <span class="token-type">Sendable</span> {
+    <span class="token-keyword">public static var</span> backgroundDisplayDelay: <span class="token-type">TimeInterval</span> { 4 }
+    <span class="token-keyword">public static var</span> minimumDisplayDuration: <span class="token-type">TimeInterval</span> { 3 }
+    <span class="token-keyword">public mutating func</span> update(with snapshot: <span class="token-type">ActivityReportsSnapshot</span>&lt;<span class="token-type">Category</span>&gt;, now: <span class="token-type">Date</span>) -&gt; <span class="token-type">Selection</span>
+}
+
+<span class="token-keyword">public protocol</span> <span class="token-type">FilterMatching</span>: <span class="token-type">Sendable</span> {
+    <span class="token-keyword">func</span> match(query: <span class="token-type">String</span>, isCaseSensitive: <span class="token-type">Bool</span>, in haystacks: [<span class="token-type">String</span>]) -&gt; [<span class="token-type">FilterMatchVerdict</span>]
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>IDEKit AppKit 脱 Rx 适配器与容器签名</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">@MainActor public final class</span> <span class="token-type">EditorTabBarAdapter</span>&lt;<span class="token-type">TabIdentifier</span>: <span class="token-type">Hashable</span> &amp; <span class="token-type">Sendable</span>, <span class="token-type">Icon</span>: <span class="token-type">Hashable</span> &amp; <span class="token-type">Sendable</span>&gt;: <span class="token-type">NSObject</span> {
+    <span class="token-keyword">public var</span> onSelectTab: ((<span class="token-type">TabIdentifier</span>) -&gt; <span class="token-type">Void</span>)?
+    <span class="token-keyword">public var</span> onCloseTab: ((<span class="token-type">TabIdentifier</span>) -&gt; <span class="token-type">Void</span>)?
+    <span class="token-keyword">public var</span> onReorderTabs: (([<span class="token-type">TabIdentifier</span>]) -&gt; <span class="token-type">Void</span>)?
+    <span class="token-keyword">public var</span> menuProvider: ((<span class="token-type">TabIdentifier</span>) -&gt; <span class="token-type">NSMenu</span>?)?
+}
+
+<span class="token-keyword">@MainActor public protocol</span> <span class="token-type">FilterFieldStateStoring</span>: <span class="token-type">AnyObject</span> {
+    <span class="token-keyword">func</span> filterFieldState(forGroup groupIdentifier: <span class="token-type">String</span>) -&gt; <span class="token-type">Data</span>?
+    <span class="token-keyword">func</span> setFilterFieldState(_ state: <span class="token-type">Data</span>?, forGroup groupIdentifier: <span class="token-type">String</span>)
+}
+
+<span class="token-keyword">@MainActor open class</span> <span class="token-type">NavigatorTabViewController</span>: <span class="token-type">NSLayerBackedViewController</span> {
+    <span class="token-keyword">public func</span> setTabItems(_ items: [<span class="token-type">NavigatorTabItem</span>], initialIndex: <span class="token-type">Int</span>? = <span class="token-keyword">nil</span>)
+    <span class="token-keyword">public func</span> selectTab(at index: <span class="token-type">Int</span>)
+    <span class="token-keyword">public func</span> setActivity(_ isActive: <span class="token-type">Bool</span>, forTabAt index: <span class="token-type">Int</span>)
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>必须锁定的 9 条 AppKit / 行为回归红线</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>TitleToolbarItem</code>：4 组优先级（199 / 198 / 150 / 300）、最小宽不可为 0、<code>compressedMinSize</code> 含 8 pt viewer padding、悬停活动文本按 20 pt 阶梯单调展宽。</li>
+        <li><code>TitleActivityIndicatorView</code>：视图层与 <code>ringContainerLayer</code> 关闭 <code>allowsGroupOpacity</code>，<code>trackLayer</code> 直挂 <code>view.layer</code> 防变黑。</li>
+        <li><code>ToolbarActivityView</code>：<code>&lt; macOS 26</code> 背景按钮水平 hugging 须为 1（&lt; 200）。</li>
+        <li><code>EditorSplitView</code>：3 pt 裁剪顶部安全区，并在 <code>didAddSubview</code> / <code>willRemoveSubview</code> 触发重绘消除 macOS 27 残影。</li>
+        <li><code>NavigatorTabViewController</code>：<code>NSTabView</code> 属性初始化期配无边无标签、<code>preferredFirstResponder</code> 校验 <code>acceptsFirstResponder</code>、<code>FloatingBarSafeAreaLayout</code> 同帧同步。</li>
+        <li><code>EditorTabBarAdapter</code>：<code>isHandlingClose</code> 拦截关闭后自动选中并在下轮 runloop 回滚拒绝关闭。</li>
+        <li><code>EditorJumpBarAdapter</code> / <code>FindModePathControlAdapter</code>：<code>didSelect</code> 先还原 <code>selectedItem</code>，读修饰键防 <code>NSApp == nil</code>。</li>
+        <li><code>NavigatorTextFilter</code> / <code>NavigationPopoverAdapter</code>：严禁 <code>localizedStandardContains</code>（规避土耳其语 <code>tr_TR</code> 漏匹配）；Popover 记录 <code>lastCloseEventTimestamp</code> 防双击重开。</li>
+        <li><code>CommonLoadingView</code>：<code>updateLayer()</code> 仅在值改变时赋值防重绘死循环，按背景亮度自动切换 spinner 外观。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研与动机</h2>
+  <details>
+    <summary>展开查看两路只读审计核心事实（基于 RuntimeViewer next 4ae9900d）</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>c0654fc6..4ae9900d</code> 共 27 个提交全属 kernelcache 支持（提案 0138），无新增或变更 IDE 壳层。</li>
+        <li>OKLCH 调暗仅用于源码编辑器（Tab Bar 用 0.55 alpha，Jump Bar 用 <code>.secondaryLabelColor</code>），已在 <code>SourceEditorExtensionsCore</code> 落地，不重复抽。</li>
+        <li><code>UIFoundation</code> 0054 位于 <code>main</code>（<code>6128a8a</code>）尚未打 <code>0.56.0</code> tag，本包先支持本地路径覆盖并以 <code>main</code> 声明远端。</li>
+        <li><code>FloatingPlatterView</code> 改由 <code>AppKitPlus.NSEffectView</code> 替代，<code>CenteringClipView</code> 已被 <code>AppKitPlus.NSCanvasClipView</code> 覆盖。</li>
+        <li><code>SnapKit</code> 与 <code>SFSymbols</code> 仅用于少量约束与系统图标名，可全部改用原生 <code>NSLayoutConstraint</code> 与 <code>NSImage(systemSymbolName:)</code>。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响与非目标</h2>
+  <div class="callout callout-note">
+    <p class="callout-title">纯新增独立共享库，零源码破坏</p>
+    <p>本批次不改动 <code>RuntimeViewer</code> 与 <code>Machina</code>；后续接入时 <code>RuntimeViewer</code> 在宿主侧为闭包适配器包薄 <code>.rx</code> 转发，<code>Machina</code> 直接接 <code>@Observable</code> 与 <code>swift-navigation</code>。</p>
+  </div>
+  <ul>
+    <li><strong>非目标</strong>：不引入 <code>RxSwift</code> / <code>Combine</code> / <code>CocoaCoordinator</code> / <code>SnapKit</code> / <code>SFSymbols</code> / <code>Ifrit</code> / <code>FuzzySearch</code>；不重复实现 OKLCH 调暗；不迁入 UIKit、词云、HUD 视图；本批次不建远端仓库、不推送、不接入消费仓。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤（带验收 + 3 检查点）</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>步骤</th><th>依赖</th><th>交付内容</th><th>实测验收</th></tr></thead>
+    <tbody>
+      <tr><td class="numeric">1</td><td>无</td><td>仓库骨架、双产物 <code>Package.swift</code>、<code>AppleInternal</code> 默认 trait 与 <code>TestingSupport</code></td><td>默认与 <code>--disable-default-traits</code> 双构型 <code>swift build</code> 均 0 警告通过</td></tr>
+      <tr><td class="numeric">2</td><td>1</td><td><code>IDEKitCore</code> 布局树、泛型状态机 <code>EditorArea&lt;Entry&gt;</code>、历史栈、快照与度量</td><td><code>swift test --filter IDEKitCoreTests.Editor</code> 全绿</td></tr>
+      <tr><td class="numeric">3</td><td>1</td><td><code>IDEKitCore</code> 活动调度、合并版 <code>ToolbarActivityState</code>、<code>NavigatorTextFilter</code>、可插拔排序与 <code>RowText</code></td><td><code>swift test --filter IDEKitCoreTests</code> 全绿（含 <code>tr_TR</code> 子进程测试）</td></tr>
+      <tr><td class="numeric"><strong>C1</strong></td><td>2, 3</td><td>检查点：<code>IDEKitCore</code> 零第三方依赖与零 AppKit 独立性</td><td>核对依赖表为空、无 AppKit 导入且 Core 全套测试通过</td></tr>
+      <tr><td class="numeric">4</td><td>3</td><td><code>TitleToolbarItem</code>、<code>TitleActivityIndicatorView</code>、<code>CollapsibleProgressLayer</code>、<code>NavigationHistoryToolbarItem</code></td><td>溢流、居中、进度环与历史菜单测试全绿</td></tr>
+      <tr><td class="numeric">5</td><td>3</td><td><code>ToolbarActivityView</code>、<code>ActivityProgressRing</code>、<code>ToolbarPopoverPicker</code> 与 <code>PopoverMenuItemCellView</code></td><td>胶囊布局、悬停展宽、选择器与单元格测试全绿</td></tr>
+      <tr><td class="numeric">6</td><td>1</td><td><code>EditorSplitView</code>、<code>AreaSegmentedControl</code>、<code>NavigatorTabViewController</code>、<code>IDENavigationController</code></td><td>含 Metal 离屏残影检测、安全区与容器测试全绿</td></tr>
+      <tr><td class="numeric"><strong>C2</strong></td><td>4, 5, 6</td><td>检查点：<code>AppleInternal</code> 开/关双构型编译与核心视图验收</td><td>默认与 <code>--disable-default-traits</code> 下 <code>swift test</code> 均 0 警告通过</td></tr>
+      <tr><td class="numeric">7</td><td>2, 3, 5</td><td><code>EditorTabBarAdapter</code>、<code>EditorJumpBar*</code>、<code>NavigatorTextFilterFieldAdapter</code>、<code>NavigationPopoverAdapter</code></td><td>全部核心适配器竞态与防环回归测试全绿</td></tr>
+      <tr><td class="numeric">8</td><td>3</td><td><code>Find*</code> 适配器、<code>RowTextStyle</code>、<code>CommonLoadingView</code>、<code>Skeleton</code>、<code>CanvasControlsView</code>、<code>IconTitleTagRowLayout</code></td><td>全部展示与画布辅助测试全绿</td></tr>
+      <tr><td class="numeric">9</td><td>7, 8</td><td>两份使用指南、回归契约维护说明、索引与网页版同步</td><td><code>sync_proposal_styles.py --check</code> 退出码 0</td></tr>
+      <tr><td class="numeric"><strong>C3</strong></td><td>1–9</td><td>检查点：全量双构型测试与静态零泄漏验收</td><td>双构型全量 <code>swift test</code> 0 警告全绿 + 零禁用依赖与 <code>localizedStandardContains</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li>待 <code>UIFoundation</code> 发布 <code>0.56.0</code> tag 后，将本包依赖从 <code>branch: "main"</code> 切回 <code>from: "0.56.0"</code>。</li>
+    <li>待落地验收后按用户指示创建 GitHub 远端仓库并发布 <code>0.1.0</code>。</li>
+    <li>另开批次推进 <code>Machina</code> 依赖升级与接入，以及 <code>RuntimeViewer</code> 切换并清理旧重复文件。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>5 条，最近一条：Accepted（2026-12-22）</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-22</td><td>Created as Draft</td><td>承接第三批抽取计划，起草新建零 RxSwift 共享桌面 IDE 壳层包 <code>IDEKit</code> 提案。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>可选工序选定</td><td>用了「带验收」，没用「独立方案对比」、「做小实验」。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>核心架构拍板</td><td>采用泛型编辑区状态机、零第三方依赖可插拔过滤匹配、默认开启的 <code>AppleInternal</code> trait 与首版完整套件。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>排除重复组件</td><td>排除已由 <code>SourceEditorExtensionsCore</code> 落地的 OKLCH 调暗及 <code>AppKitPlus</code> 已覆盖的底板/裁剪视图。</td></tr>
+                  <tr><td class="numeric">2026-12-22</td><td>Accepted</td><td>用户批准提案，初始化 <code>IDEKit</code> 仓库并开始按步实现。</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
