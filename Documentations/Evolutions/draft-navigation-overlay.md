@@ -387,7 +387,7 @@ enum NavigationOverlayGeometry {
 
 App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口先成为 key 时，浮层把 key 接过来，不算取消。
 
-**按键细则**：⌃ 或 ⌥ 加 `hjkl` 不移动，只吃掉；方向键、Return、Esc 不看这两个修饰键，因为用户可能还按着唤出浮层的组合键。按住不放产生的重复 Return 不算确认。⌘. 等同 Esc。
+**按键细则**：⌃ 或 ⌥ 加 `hjkl` 不移动，只吃掉；方向键、Return、Esc 不看这两个修饰键，因为用户可能还按着唤出浮层的组合键。按住不放产生的重复 Return 不算确认，重复的 ⌘ 加字母不算移动，因为它们可能来自唤出浮层的 ⌘J。⌘. 等同 Esc。
 
 **目标失效的刷新**：听父窗口的 `NSWindow.didUpdateNotification` 重算高亮，结果没变就不动图层。
 

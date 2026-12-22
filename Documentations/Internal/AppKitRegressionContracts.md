@@ -58,7 +58,7 @@
 - **`NavigationOverlayHighlightView` 必须自己覆写 `mouseDown` / `mouseDragged` / `mouseUp` / `mouseCancelled`**，虽然只是转给窗口：触控屏上，系统只在覆写了这些方法的视图上把手指转成鼠标事件。
 - **结束时先让父窗口成为 key，再移除子窗口**（`dismiss(returningKeyStatus:)`）：顺序反过来，AppKit 会自己另选一个窗口当 key。浮层已经不是 key 时不还，免得从用户刚切去的窗口抢回来。
 - **`keyDown(with:)` 不调 `super`**：否则每个用不上的键都会响一声。`performKeyEquivalent(with:)` 对所有按键返回 `true`，主菜单的快捷键才不会越过浮层触发。
-- **重复的 Return（`isARepeat`）不算确认**：它可能来自唤出浮层的那一次按键。
+- **重复的 Return 不算确认，⌘ 加字母的重复不算移动**（`isARepeat`）：它们可能来自唤出浮层的那一次按键，例如按住 ⌘J 不放，J 又恰好是「向下」。
 - **对比描边画成垫在后面、大 1 pt 的同形状图层**，不给插入条和圆点加 `borderWidth`：直接描边会有线横穿圆点与插入条相接处。
 - **父窗口被 `orderOut` 只能从 `didChangeOcclusionStateNotification` 得知**，它没有自己的通知；子窗口会跟着消失，漏掉它，调用方就永远等不到结果。
 - **所有结束路径都走 `NavigationOverlaySession.finish(with:)`，只有第一次有效**：continuation 恢复两次会崩溃，一次都不恢复则调用方永远挂起。

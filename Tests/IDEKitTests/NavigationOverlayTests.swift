@@ -753,6 +753,24 @@ struct NavigationOverlayTests {
     }
 
     @MainActor
+    @Test("Holding on to the ⌘J that brought up the overlay does not run the highlight down")
+    func repeatedCommandLetterIsIgnored() throws {
+        let fixture = PresentedOverlay()
+        defer { fixture.tearDown() }
+
+        #expect(fixture.overlayWindow.performKeyEquivalent(
+            with: try keyEvent(KeyStroke("l"), modifierFlags: .command, isRepeat: true)
+        ))
+        #expect(fixture.session.highlightedTargetIndex == 0)
+
+        // Holding an arrow key, or a letter alone, goes on moving.
+        fixture.overlayWindow.keyDown(with: try keyEvent(.rightArrow, modifierFlags: .command, isRepeat: true))
+        #expect(fixture.session.highlightedTargetIndex == 2)
+        fixture.overlayWindow.keyDown(with: try keyEvent(KeyStroke("h"), isRepeat: true))
+        #expect(fixture.session.highlightedTargetIndex != 2)
+    }
+
+    @MainActor
     @Test("Escape, Command-period and cancelOperation(_:) end the selection with nothing")
     func cancelKeys() throws {
         let cancellations: [(NavigationOverlayWindow) throws -> Void] = [

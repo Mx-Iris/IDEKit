@@ -144,6 +144,8 @@ final class NavigationOverlayWindow: NSWindow {
             return .cancel
         }
         guard event.modifierFlags.isDisjoint(with: [.control, .option]) else { return nil }
+        // A repeat may come from the ⌘J that brought up the overlay.
+        guard !(isCommandHeld && event.isARepeat) else { return nil }
         return switch characters {
         case "h": move(.left)
         case "j": move(.down)
