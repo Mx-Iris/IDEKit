@@ -81,7 +81,7 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/AppKitSupportProgram/AppKitPlus-Release",
-            from: "0.28.0"
+            from: "0.31.0"
         ),
     ],
     targets: [

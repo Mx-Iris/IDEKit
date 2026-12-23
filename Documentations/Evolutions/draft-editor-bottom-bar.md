@@ -1,12 +1,12 @@
 # Draft - 编辑器底栏
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-22
-- **最后更新**: 2026-12-22
+- **最后更新**: 2026-12-23
 - **所属愿景**: 无
 - **关联提案**: [`draft-navigation-overlay`](draft-navigation-overlay.md)、[`draft-exhibit-gallery`](draft-exhibit-gallery.md)（同一批从 Xcode 移植的组件；示例 App 由前者建立）
-- **实现分支 / PR**: `feature/editor-bottom-bar`（等 AppKitPlus 发版后建）
+- **实现分支 / PR**: `feature/editor-bottom-bar`
 - **配套文档**: 待定 —— 落地时登记 `Guides/EditorBottomBar.md`
 - **网页版**: 同目录同名的 `.html`
 
@@ -40,7 +40,7 @@
 
 ### 依赖已有的能力
 
-- **AppKitPlus 的 `NSControlBar`**（四个步骤都已实现，还没合并，最新发布的 0.30.0 不含它）：
+- **AppKitPlus 的 `NSControlBar`**（0.31.0 起）：
   - `leadingItemGroups`、`trailingItemGroups` 是二维数组，外层是组，组间自动画分隔线；
   - `NSControlBarItem(view:)` 有宽度方式、最小与最大宽度、两侧边距和 `isHidden`；
   - 改分组或 item 的属性只标脏，下一趟布局一起生效；新旧分组里都有的 item，视图留在原处；
@@ -83,7 +83,7 @@
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Package.swift` | 修改 | AppKitPlus 的最低版本升到含 `NSControlBar` 的那一版 | 栏的排布靠它 | 1 |
+| `Package.swift` | 修改 | AppKitPlus 的最低版本升到 0.31.0 | 栏的排布靠它 | 1 |
 | `Sources/IDEKit/BottomBar/EditorBottomBarContent.swift` · `EditorBottomBarContent` | 新增 | 一处来源的前侧、后侧分组；改动时通知正显示它的栏 | 分栏各持一份，换焦点只换引用 | 1 |
 | `Sources/IDEKit/BottomBar/EditorBottomBar.swift` · `EditorBottomBar` | 新增 | 内含 `NSControlBar` 与上边线；合并两份内容 | 栏本身 | 1 |
 | `Sources/IDEKit/BottomBar/EditorStatusTextItem.swift` · `EditorStatusTextItem` | 新增 | 文字条目的样式、空时隐藏、不截断 | 最常见的条目，样式要一致 | 2 |
@@ -235,7 +235,7 @@ container.bottomBar.editorContent = paneController(for: editorArea.focusedPaneId
 
 - **合并**：前侧 = `areaContent` 的组 + `editorContent` 的组；后侧 = `editorContent` 的组 + `areaContent` 的组。两份内容的组不会并成一组，中间总有分隔线。
 - **不另设标脏**：两份内容一变就把合并好的数组交给 `NSControlBar`，它自己攒到下一趟布局。
-- **内容指回栏**：弱引用。把一份内容交给另一条栏时，先让原来那条的 `editorContent` 变成 `nil`，否则同一个 item 会同时在两条栏里，`NSControlBar` 会断言。
+- **内容指回栏**：弱引用。把一份内容交给另一条栏时，先让原来那条的 `editorContent` 变成 `nil`，否则同一个 item 会同时在两条栏里，`NSControlBar` 会断言。某条栏的 `areaContent` 不能拿去当 `editorContent`，这样写会直接终止。
 - **高度**：`NSControlBar` 的固有高度加 1 pt 边线，不自己写死 36 与 27。
 - **边距**：`controlBar.contentInsets` 上下 2、左右 8。`controlBar` 左右钉在安全区上，避开侧边栏；窗口圆角由它自己让：贴着底角时两侧是 16，不是 8。
 
@@ -267,9 +267,9 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
 
 ## 落地步骤
 
-**前提**：AppKitPlus 发布了含 `NSControlBar` 的版本。在那之前不动工。
+**前提**：AppKitPlus 0.31.0，第一个含 `NSControlBar` 的版本。
 
-1. **内容与栏** —— `Package.swift`、`EditorBottomBarContent.swift`、`EditorBottomBar.swift`
+1. ✅ **内容与栏** —— `Package.swift`、`EditorBottomBarContent.swift`、`EditorBottomBar.swift`
    - 依赖：无
    - 行为：
      - 固定条目在两端最外边，分栏的条目在里面，两份之间有分隔线
@@ -280,7 +280,7 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 栏变窄时分栏的后侧条目先隐藏，固定的后侧条目后隐藏，前侧不隐藏
      - 栏销毁后内容不留着它
    - 验收：`queued-build swift test --filter EditorBottomBarTests` 两种 trait 配置各跑一次 → 退出码 0，有汇总行（只有单元测试）
-   - 证据：（实现时填）
+   - 证据：默认配置与 `--disable-default-traits` 都是退出码 0，`Test run with 9 tests in 1 suite passed`，零警告；合并条目的函数留空时 9 个里有 21 处失败。升级前后比过 0.30.0 与 0.31.0 的头文件，没有与本仓库类型重名的成员
 2. **文字条目** —— `EditorStatusTextItem.swift`
    - 依赖：步骤 1
    - 行为：
@@ -341,3 +341,5 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 | 2026-12-22 | 等 AppKitPlus 发版再动工 | 0.30.0 不含 `NSControlBar`；包对它用远端版本，不能对着没发布的分支编 |
 | 2026-12-22 | 状态改为 Accepted | 用户批准；AppKitPlus 发布含 `NSControlBar` 的版本后开始实现 |
 | 2026-12-22 | 贴着窗口底角时两侧留 16，不照 Xcode 的 8 | 用户选择：用 AppKit 公开接口给的圆角留白，按钮不会挤进圆角，也不必给控制条加开关 |
+| 2026-12-23 | 状态改为 In Progress，在当前会话里实现 | AppKitPlus 0.31.0 已发布；步骤少，用户选择不交给 subagent |
+| 2026-12-23 | 从本地 `main` 切分支，并先合进 `origin/main` | 上游新加了「仓库会公开」与「`IDEKitCore` 要能在各平台编译」两条约束，底栏照新约束写 |
