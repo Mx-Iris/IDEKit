@@ -15,7 +15,7 @@
 打开一个条目之前，在窗口上盖一层透明浮层，让用户用鼠标或方向键选「在哪个分栏打开」，也可以选两个分栏之间的位置插入新分栏。
 选中的地方用强调色标出，并写明会发生什么（Open in Editor / Open in New Editor）。
 同一个浮层也能只列分栏、不列插入位置，用来做「把焦点移到某个分栏」。
-Machina 与 RuntimeViewer 分栏一多，就不必再靠「下一个分栏」去猜条目会开在哪。
+宿主的分栏一多，就不必再靠「下一个分栏」去猜条目会开在哪。
 
 ## 动机
 
@@ -25,11 +25,11 @@ Machina 与 RuntimeViewer 分栏一多，就不必再靠「下一个分栏」去
 - **已有多个分栏时，没有「打开到新分栏」。** `.nextEditorPane` 只在仅有一个分栏时才新建；其余情况要先 `addPane` 再 `open`，而 `addPane` 会把当前条目放进新分栏，它的后退历史里就多出一条用户没打开过的内容。
 - **插入位置只能相对当前焦点分栏。** `EditorArea.insertPane` 固定以 `focusedPaneIdentifier` 为基准，宿主没有办法在别的分栏旁边插入。
 
-Machina 是看反汇编、引用和类型的工具，同时开三四个分栏对照是常态，正好落在这三个缺口上。Xcode 用 `IDENavigationOverlay` 解决同一个问题。
+宿主应用里同时开三四个分栏对照是常态，正好落在这三个缺口上。Xcode 用 `IDENavigationOverlay` 解决同一个问题。
 
 ## 前期调研
 
-以下地址都属于 IDEKit.framework，Xcode 27.2（27B52，UUID `443917F3-EEF8-3ED5-AB2F-30D51C54231C`），取自 `/Volumes/RE/Xcode/27.2-27B52/IDEKit/` 的导出，用 `swift-disassembler` 读 `/Applications/Xcode-27.2.0.app` 里的同一份二进制。
+以下地址都属于 IDEKit.framework，Xcode 27.2（27B52，UUID `443917F3-EEF8-3ED5-AB2F-30D51C54231C`），由该二进制的导出与反汇编读出。
 
 ### Xcode 的浮层怎么工作
 
@@ -63,7 +63,7 @@ Machina 是看反汇编、引用和类型的工具，同时开三四个分栏对
 
 - `EditorLayout` 就是照 Xcode 的两层分栏规则写的，`insert(_:placed:relativeTo:)` 覆盖了浮层的全部插入结果，包括「插在整个子分栏组之后」（对组内任一分栏、按根方向插入时走的就是这一支）和「只有一个分栏时改变根方向」。
 - 缺的是：列出目标、方向键规则、相对任意分栏打开条目。
-- 使用方：Machina 刚接入 IDEKit 0.1.0，还没有编辑区代码；RuntimeViewer 的 `next` 分支仍用自己的一份 `EditorLayout`。没有需要迁就的旧调用。
+- 使用方：另一个宿主刚接入 IDEKit 0.1.0，还没有编辑区代码；RuntimeViewer 的 `next` 分支仍用自己的一份 `EditorLayout`。没有需要迁就的旧调用。
 
 ## 提议方案
 
@@ -386,7 +386,7 @@ enum NavigationOverlayGeometry {
 ### 下游影响
 
 - 本仓库：`IDEKitCore`、`IDEKit` 两个 target。
-- `Machina`：建编辑区时直接使用。
+-另一个宿主应用：建编辑区时直接使用。
 - `RuntimeViewer`：换用 IDEKit 的编辑区之后可用；在那之前没有影响。
 
 ### 文档与示例
@@ -444,7 +444,7 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 
 ## 后续项
 
-- **一次覆盖多个窗口**：等 Machina 定下「一个程序数据库、多个窗口」的窗口模型再做。
+- **一次覆盖多个窗口**：等有宿主需要多窗口时再做。
 
 ## 决策日志
 

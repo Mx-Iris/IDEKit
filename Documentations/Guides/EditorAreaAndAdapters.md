@@ -1,6 +1,6 @@
 # 编辑区状态机与 AppKitPlus 脱 Rx 适配器使用指南
 
-本指南介绍如何在 `@Observable` 应用（如 `Machina`）或 `RxSwift` 应用（如 `RuntimeViewer`）中接入 `IDEKitCore` 的编辑区状态机与 `IDEKit` 的闭包装配适配器。
+本指南介绍如何在 `@Observable` 应用或 `RxSwift` 应用（如 `RuntimeViewer`）中接入 `IDEKitCore` 的编辑区状态机与 `IDEKit` 的闭包装配适配器。
 
 ## 1. 在纯 Swift 层驱动 `EditorArea<Entry>`
 

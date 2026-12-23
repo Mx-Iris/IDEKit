@@ -5,33 +5,33 @@
 - **创建日期**: 2026-12-22
 - **最后更新**: 2026-12-22
 - **所属愿景**: 无
-- **关联提案**: `UIFoundation` [`0054`](file:///Volumes/Repositories/Private/Personal/Library/Multi/UIFoundation/Documentations/Evolutions/0054-reusable-appkit-widgets-and-scroll-pocket-layout.md)、`SourceEditorExtensions` [`0001`](file:///Volumes/Repositories/Private/Personal/Library/macOS/SourceEditorExtensions/Documentations/Evolutions/0001-initial-source-editor-extensions-package.md)
+- **关联提案**: `UIFoundation` [`0054`](https://github.com/Mx-Iris/UIFoundation/blob/main/Documentations/Evolutions/0054-reusable-appkit-widgets-and-scroll-pocket-layout.md)
 - **实现分支 / PR**: `feature/initial-idekit-package`
 - **配套文档**: [`EditorAreaAndAdapters.md`](../Guides/EditorAreaAndAdapters.md)、[`ToolbarActivityAndNavigation.md`](../Guides/ToolbarActivityAndNavigation.md)、[`AppKitRegressionContracts.md`](../Internal/AppKitRegressionContracts.md)、[`ReviewDecisions.md`](../Internal/ReviewDecisions.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
 
-新建独立 macOS SwiftPM 共享库包 `IDEKit`（仓库位于 `/Volumes/Repositories/Private/Personal/Library/macOS/IDEKit`），将 `RuntimeViewer` 中打磨成熟的桌面 IDE 壳层能力抽离为零 `RxSwift`、零 `CocoaCoordinator`、零业务依赖的两层产物：纯 Swift 的 `IDEKitCore`（多分栏编辑区泛型状态机、活动汇报调度、导航器文本过滤、排序与语义行文本）与 AppKit 层的 `IDEKit`（工具栏标题进度环、活动胶囊与选择器、分栏与导航器容器、脱 Rx 的 `AppKitPlus` 控件适配器以及加载/画布辅助）。供 `Machina`（基于 `@Observable` 与 `swift-navigation`）与 `RuntimeViewer`（在宿主侧保留薄 `.rx` 封装）直接共用同一套 IDE 基础设施。
+新建独立 macOS SwiftPM 共享库包 `IDEKit`，将 `RuntimeViewer` 中打磨成熟的桌面 IDE 壳层能力抽离为零 `RxSwift`、零 `CocoaCoordinator`、零业务依赖的两层产物：纯 Swift 的 `IDEKitCore`（多分栏编辑区泛型状态机、活动汇报调度、导航器文本过滤、排序与语义行文本）与 AppKit 层的 `IDEKit`（工具栏标题进度环、活动胶囊与选择器、分栏与导航器容器、脱 Rx 的 `AppKitPlus` 控件适配器以及加载/画布辅助）。供另一个宿主应用（基于 `@Observable` 与 `swift-navigation`）与 `RuntimeViewer`（在宿主侧保留薄 `.rx` 封装）直接共用同一套 IDE 基础设施。
 
 ## 动机
 
-在完成 `UIFoundation` 通用控件上移（`0054`）与 `SourceEditorExtensions` 源码编辑器桥接独立（`0001`）之后，`RuntimeViewer`（`next` 分支 `4ae9900d`）仍承载着整套经 macOS 15–27 实测验证的桌面 IDE 壳层实现，覆盖编辑区分栏、活动进度胶囊、侧边栏切换器与多个 `AppKitPlus` 控件适配器。随着 `Machina` 启动 macOS 逆向 IDE 外壳建设，继续把这套壳层留在 `RuntimeViewer` 内部存在三类具体问题：
+在完成 `UIFoundation` 通用控件上移（`0054`）与源码编辑器桥接独立之后，`RuntimeViewer`（`next` 分支 `4ae9900d`）仍承载着整套经 macOS 15–27 实测验证的桌面 IDE 壳层实现，覆盖编辑区分栏、活动进度胶囊、侧边栏切换器与多个 `AppKitPlus` 控件适配器。随着另一个宿主应用开始建设同类外壳，继续把这套壳层留在 `RuntimeViewer` 内部存在三类具体问题：
 
-- **响应式与业务框架绑定阻断复用**：`TabViewController`（`RuntimeViewerUsingAppKit/.../Base/TabViewController.swift:13,386`）耦合 `RxSwift` `Driver`、`CocoaCoordinator` 与 `SFSymbols`；`EditorTabBarAdapter`、`EditorJumpBarAdapter`、`NavigatorTextFilterFieldAdapter`、`RuntimeSourcePopoverAdapter`、`FindModePathControlAdapter`、`FindQueryFieldMenuAdapter` 全部通过 `PublishRelay` / `Signal` 输出事件并直连 `RuntimeViewerAppCore` / `RuntimeViewerCore`。而 `Machina` 明确采用纯 Swift 6 + `@Observable` + `swift-navigation`，禁止引入 `RxSwift`。
-- **关键跨版本行为红线难以在第二仓重演**：`TitleToolbarItem` 依赖四组精确耦合的布局优先级与 `compressedMinSize` 防止长标题把其他工具栏项挤进溢出菜单或推偏居中项；`EditorSplitView` 包含 macOS 27.2 移除分栏后 `NSSplitView` 分割线残影的重绘修复；`EditorTabBarAdapter` 包含 `isHandlingClose` 阻止关闭非焦点窗格标签时误抢焦点；`NavigatorTextFilter` 禁止走 `localizedStandardContains` 以规避土耳其语 `I`/`ı` 漏匹配。在 `Machina` 重新手写将重复踩坑并造成两仓行为漂移。
+- **响应式与业务框架绑定阻断复用**：`TabViewController`（`RuntimeViewerUsingAppKit/.../Base/TabViewController.swift:13,386`）耦合 `RxSwift` `Driver`、`CocoaCoordinator` 与 `SFSymbols`；`EditorTabBarAdapter`、`EditorJumpBarAdapter`、`NavigatorTextFilterFieldAdapter`、`RuntimeSourcePopoverAdapter`、`FindModePathControlAdapter`、`FindQueryFieldMenuAdapter` 全部通过 `PublishRelay` / `Signal` 输出事件并直连 `RuntimeViewerAppCore` / `RuntimeViewerCore`。而那个宿主明确采用纯 Swift 6 + `@Observable` + `swift-navigation`，禁止引入 `RxSwift`。
+- **关键跨版本行为红线难以在第二仓重演**：`TitleToolbarItem` 依赖四组精确耦合的布局优先级与 `compressedMinSize` 防止长标题把其他工具栏项挤进溢出菜单或推偏居中项；`EditorSplitView` 包含 macOS 27.2 移除分栏后 `NSSplitView` 分割线残影的重绘修复；`EditorTabBarAdapter` 包含 `isHandlingClose` 阻止关闭非焦点窗格标签时误抢焦点；`NavigatorTextFilter` 禁止走 `localizedStandardContains` 以规避土耳其语 `I`/`ı` 漏匹配。在另一个宿主里重新手写将重复踩坑并造成两仓行为漂移。
 - **结构性重复与遗留缺陷**：原 `RuntimeViewerAppCore.ToolbarActivity` 与 `RuntimeViewerUI.ToolbarActivityState` 为绕开模块循环而被迫维护两份字段镜像；`OpenQuicklyRanking`（`OpenQuicklyRanking.swift:19-24`）依赖 `ranges.last` 升序假设并丢弃次级分数键，不利于接入不同模糊匹配后端。
 
 ## 前期调研
 
-逐文件审计 `RuntimeViewer` `next` 分支（`/Volumes/Repositories/Private/Org/MxIris-Reverse-Engineering/RuntimeViewer/.worktrees/RuntimeViewer`，`4ae9900d`），对照 `UIFoundation`（`main` `6128a8a`）、`AppKitPlus-Release`（`0.28.1`）、`SourceEditorExtensions`（`main` `4726acf`）与 `Machina` 架构选型文档（`Documentations/Architecture/ArchitectureSelection.md`），核实以下事实：
+逐文件审计 `RuntimeViewer` `next` 分支（`4ae9900d`），对照 `UIFoundation`（`main` `6128a8a`）、`AppKitPlus-Release`（`0.28.1`）与另一个宿主应用的架构选型，核实以下事实：
 
 - **增量状态核查**：`RuntimeViewer` 自盘点基准 `c0654fc6` 至 `4ae9900d` 共 27 个提交，全部属于 kernelcache 支持（提案 `0138`），未新增或改动任何 IDE 壳层视图或纯 Swift 状态机。
 - **`IDEKitCore` 纯 Swift 候选与耦合点**：
   - 零业务依赖纯值类型：`EditorLayout`（201L）、`EditorPaneOrientation`（18L）、`EditorPanePlacement`（16L）、`EditorPaneBarMetrics`（76L）、`EditorTabStripMetrics`（40L）、`EditorTabDirection`（8L）、`NavigationStackChange`（43L）、`NavigatorTextFilter`（296L）、`RowText`（84L，使用 `NSRange` 与 `CGFloat`）、`ToolbarActivityState`（106L）。
   - 轻度业务耦合可泛型化：`EditorArea`（341L）、`EditorPane`（45L）、`DocumentTab`（59L）、`NavigationHistory`（98L）、`NavigationStackStep`（34L）、`TabBarSnapshot`（81L）仅耦合 `RuntimeObject`（`==` 身份比较与 `hasSameContent(as:)` 内容形态比较）、`RuntimeInterfaceLanguage`、`RuntimeImageKind`、`RuntimeObjectKind` 与 `SelectionRoute`；`ActivityReport` / `ActivityRunTracker` / `ActivityReportSelector` 仅透传 `ReportCategory` 标签并在 `ActivityText` 中做文案映射。
   - 第三方依赖隔离：`FilterEngine.swift`（181L）引入 `Ifrit`、`FuzzySearch` 与 `FoundationToolbox`，其余所有 `IDEKitCore` 候选仅依赖 `Foundation`（与 `CoreGraphics` 标量 `CGFloat`）。
-  - **OKLCH 调暗归属结论**：全仓检索 `RuntimeViewer` 证实，OKLCH 非聚焦窗格调暗仅用于代码编辑器视图（`ContentTextViewController`、`ContentSourceEditorViewController`）；Tab Bar 采用 `alphaValue = 0.55`（`EditorPaneViewController.swift:326-332`），Jump Bar 采用 `.secondaryLabelColor`（`EditorJumpBarAdapter.swift:49-53`）。该算法已完整落地在 `SourceEditorExtensionsCore/Dimming/`，本包不再重复维护。
+  - **OKLCH 调暗归属结论**：全仓检索 `RuntimeViewer` 证实，OKLCH 非聚焦窗格调暗仅用于代码编辑器视图（`ContentTextViewController`、`ContentSourceEditorViewController`）；Tab Bar 采用 `alphaValue = 0.55`（`EditorPaneViewController.swift:326-332`），Jump Bar 采用 `.secondaryLabelColor`（`EditorJumpBarAdapter.swift:49-53`）。该算法已完整落地在源码编辑器桥接库，本包不再重复维护。
 - **`IDEKit` AppKit 候选、私有接口边界与已覆盖组件**：
   - `TitleToolbarItem`（444L）、`TitleActivityIndicatorView`（576L）、`CollapsibleProgressLayer`（189L）、`TitleDocumentIcon`（62L）、`ToolbarActivityView`（728L）、`ActivityProgressRing`（193L）、`RuntimeSourcePicker`（582L）、`RuntimeSourcePickerToolbarView`（74L）、`RuntimeSourcePopoverCellView`（165L）、`EditorSplitView`（73L）、`AreaSegmentedControl`（329L）、`BaseNavigationController`（27L）、`EditorJumpBarPathControl`（46L）、`CommonLoadingView`（111L）、`NSView+Skeleton`（367L）、`SkeletonPlaceholderView`（288L）、`CanvasControlsView`（139L）、`RuntimeObjectCellLayout`（166L）均已零 `RxSwift`、零 `RuntimeViewerCore`。
   - 私有接口集中于三处：`TitleToolbarItem`（L319）与 `TitleActivityIndicatorView`（L155）使用 `NSAppearance.box.vibrancyCompositingFilter`（`"plusL"` / `"plusD"`）；`TabViewController`（L86）使用 `ScrollPocketBarView`。二者均已由 `UIFoundation 0054` 收归 `UIFoundationAppleInternal`（受 `AppleInternal` trait 守卫）。
@@ -57,7 +57,7 @@
 3. **`IDEKit`（AppKit 视图、容器与脱 Rx 适配器）**：
    - **工具栏标题与活动胶囊体系**：迁入 `CollapsibleProgressLayer`、`TitleActivityIndicatorView`、`TitleDocumentIcon`、`TitleToolbarItem`（完整保留四组布局优先级、`compressedMinSize` + 8 pt viewer padding、20 pt 悬停防抖与空白穿透）与泛化后的 `NavigationHistoryToolbarItem`（内置非空 `target/action` 长按菜单保活与空菜单隐藏）。泛化 `RuntimeSourcePicker` 为 `ToolbarPopoverPicker`（及 `ToolbarPopoverPickerToolbarView`、`PopoverMenuItemCellView`），将硬编码无障碍标签改为可配置属性 `pickerAccessibilityLabel`，与 `ActivityProgressRing`、`ToolbarActivityView`（支持可选 `leadingPicker: ToolbarPopoverPicker?`，保留 `legacyBackgroundHuggingPriority = 1` 与悬停展宽状态机）协同工作。
    - **分栏与导航器容器**：迁入 `EditorSplitView`（3 pt 安全区裁剪分割线 + macOS 27 `didAddSubview`/`willRemoveSubview` 残影重绘修复）、`AreaSegmentedControl` + `SegmentedControl`（使用 `UIFoundation.Divider`）、`IDENavigationController`（原 `BaseNavigationController`，显式隐藏 `navigationBar`），以及脱 Rx/Coordinator 后的 `NavigatorTabViewController`（`NavigatorTabItem` 使用 `NSImage` 替代 `SFSymbols`，通过 `setActivity(_:forTabAt:)` 公开方法驱动标签活动红点替代 `Driver<Bool>`，完整保留 `NSTabView` 属性初始化防负 rect、`preferredFirstResponder` 转发、原位差量更新与 `FloatingBarSafeAreaLayout` 同帧同步）。
-   - **脱 Rx 的 `AppKitPlus` 控件适配器**：全部通过清晰闭包回调与协议注入对外输出事件（`RuntimeViewer` 仅需在宿主侧包数行 `.rx` 转发，`Machina` 直接接 `@Observable` 动作方法）：
+   - **脱 Rx 的 `AppKitPlus` 控件适配器**：全部通过清晰闭包回调与协议注入对外输出事件（`RuntimeViewer` 仅需在宿主侧包数行 `.rx` 转发，另一个宿主应用直接接 `@Observable` 动作方法）：
      - `EditorTabBarAdapter<TabIdentifier, Icon>`：注入 `iconImageProvider`，保留 `isHandlingClose` 拦截关闭后自动选中与下个 runloop 拒关恢复。
      - `EditorJumpBarPathControl` + `EditorJumpBarAdapter<Item>`：保留右键与 Control-click 单段菜单、点击后先复原 `selectedItem` 再上报、`NSApp?.currentEvent` 防空与非聚焦次级文字色。
      - `NavigatorTextFilterFieldAdapter`：注入 `FilterFieldStateStoring`（内置 `UserDefaultsFilterFieldStateStore`），以 `NotificationCenter` 监听 `NSMenu.didSendActionNotification` 捕捉 Clear Recents，保留 `endsTokensAtCommas`、多页面空字段同步防环与不触发重 tokenize 规则。
@@ -67,15 +67,15 @@
 
 ### 非目标
 
-- **不同步修改 `RuntimeViewer` 或 `Machina` 接入本包**：本提案仅完成 `IDEKit` 独立仓库、全量测试与文档交付；两座消费仓库的接入与旧代码删除另开独立批次。
+- **不同步修改 `RuntimeViewer` 或另一个宿主应用接入本包**：本提案仅完成 `IDEKit` 独立仓库、全量测试与文档交付；两座消费仓库的接入与旧代码删除另开独立批次。
 - **不引入 `RxSwift`、`Combine`、`CocoaCoordinator`、`SnapKit`、`SFSymbols`、`Ifrit` 或 `FuzzySearch`**：保持 `IDEKitCore` 零第三方依赖、`IDEKit` 仅依赖 `UIFoundation` 与 `AppKitPlus-Release`，避免把特定响应式或搜索库强加给所有消费方。
-- **不重复实现 OKLCH 非聚焦窗格调暗**：已由 `SourceEditorExtensionsCore` 承载，编辑区非源码部分不需要 OKLCH 调暗。
+- **不重复实现 OKLCH 非聚焦窗格调暗**：已由源码编辑器桥接库承载，编辑区非源码部分不需要 OKLCH 调暗。
 - **不迁入 `FloatingPlatterView`、`CenteringClipView`、`HUDView`、`WordCloudView` 与 UIKit（iOS/visionOS）控件**：前两者已被 `AppKitPlus` 覆盖，其余无共享桌面 IDE 需求。
 - **不创建 GitHub 远端、不推送、不打正式发版 tag**：待本包实现验收与收尾后再按用户指示发布。
 
 ## 改动地图
 
-所有文件均位于新建仓库 `/Volumes/Repositories/Private/Personal/Library/macOS/IDEKit` 下：
+所有文件均位于新建仓库 `IDEKit` 下：
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
@@ -83,7 +83,7 @@
 | `Sources/IDEKitCore/EditorArea/EditorIdentifiers.swift` · `EditorPaneIdentifier`, `DocumentTabIdentifier`, `EditorPaneOrientation`, `EditorPanePlacement`, `EditorTabDirection`, `EditorOpenDestination` | 新增 | 独立标识符与编辑区枚举类型 | 让 `EditorLayout` 不携带泛型参数，剥离业务路由枚举 | 2 |
 | `Sources/IDEKitCore/EditorArea/EditorPaneBarMetrics.swift` · `EditorPaneBarMetrics`, `EditorTabStripMetrics` | 新增 | 编辑区顶栏与标签带精确几何计算 | 保留 Xcode 27.2 实测尺寸常量 | 2 |
 | `Sources/IDEKitCore/EditorArea/EditorLayout.swift` · `EditorLayout` | 新增 | 两层分栏树插入、删除折叠、转置、焦点巡航与均分判定 | 与 Xcode 27.2 分栏规则对齐 | 2 |
-| `Sources/IDEKitCore/EditorArea/NavigationHistory.swift` · `EditorNavigationEntry`, `NavigationHistory`, `NavigationStackStep`, `NavigationStackChange` | 新增 | 泛型导航历史栈（身份去重 + 内容形态原地刷新）与导航栈变更归约 | 同时适配 `RuntimeViewer` 与 `Machina` 历史项 | 2 |
+| `Sources/IDEKitCore/EditorArea/NavigationHistory.swift` · `EditorNavigationEntry`, `NavigationHistory`, `NavigationStackStep`, `NavigationStackChange` | 新增 | 泛型导航历史栈（身份去重 + 内容形态原地刷新）与导航栈变更归约 | 同时适配 `RuntimeViewer` 与另一个宿主应用历史项 | 2 |
 | `Sources/IDEKitCore/EditorArea/EditorArea.swift` · `DocumentTab`, `EditorPane`, `EditorArea`, `TabBarItem`, `TabBarSnapshot` | 新增 | 泛型多分栏多标签状态机、防重复打开、三级 `⌘W` 关闭与标签快照 | 锁定编辑区三大结构不变量 | 2 |
 | `Sources/IDEKitCore/Activity/ActivityReport.swift` · `ActivityOutcome`, `ActivityWorkItem`, `ActivityReport`, `ActivityReportsSnapshot`, `ActivityCategoryDescribing` | 新增 | 泛型后台活动报告、工作项、合并快照与分类描述协议 | 剥离业务 `ReportCategory` 枚举 | 3 |
 | `Sources/IDEKitCore/Activity/ActivityRunTracker.swift` · `ActivityRunTracker`, `ActivityReportSelector` | 新增 | 单类运行追踪器与 4 s 延迟 / 3 s 驻留 / 用户优先选择器 | 复刻 Xcode 活动汇报调度时序 | 3 |
@@ -139,7 +139,7 @@
 
 Downstream Consumers (wired in later proposals, not touched here):
   RuntimeViewer ──▶ IDEKitCore + IDEKit (wraps closure callbacks into thin .rx relays)
-  Machina       ──▶ IDEKitCore + IDEKit (drives directly via @Observable + swift-navigation)
+  Other hosts   ──▶ IDEKitCore + IDEKit (drives directly via @Observable + swift-navigation)
 ```
 
 ### 2. 核心数据流（编辑区状态机与活动汇报链路）
@@ -592,7 +592,7 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
 ### 下游影响
 
 - **本仓库内**：新增 `IDEKitCore`、`IDEKit`、`TestingSupport` 及两个测试 target。
-- **下游仓库**：`Machina` 与 `RuntimeViewer` 为既定消费方；本批次不修改这两个仓库，后续接入时 `RuntimeViewer` 在宿主侧为闭包适配器包一层薄 `.rx` 桥接即可无缝迁移，`Machina` 直接结合 `@Observable` 与 `swift-navigation` 使用。
+- **下游仓库**：另一个宿主应用与 `RuntimeViewer` 为既定消费方；本批次不修改这两个仓库，后续接入时 `RuntimeViewer` 在宿主侧为闭包适配器包一层薄 `.rx` 桥接即可无缝迁移，另一个宿主应用直接结合 `@Observable` 与 `swift-navigation` 使用。
 
 ### 文档与示例
 
@@ -605,7 +605,7 @@ open class NavigatorTabViewController: NSLayerBackedViewController {
    - 行为：
      - `IDEKitCore` 与 `IDEKit` 在 Swift 6 严格并发模式下可独立解析并编译（含本地 `UIFoundation` 路径覆盖）
      - `TestingSupport` 提供离屏测试窗口宿主与内存过滤存储替身
-   - 验收：分别运行默认构型与 `--disable-default-traits` 的 `queued-build swift build --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码均为 0、0 警告
+   - 验收：分别运行默认构型与 `--disable-default-traits` 的 `queued-build swift build` → 退出码均为 0、0 警告
    - 证据：默认与 `--disable-default-traits` 下 `USING_LOCAL_DEPENDENCIES=1 queued-build swift test` 退出码均为 0，3 个测试套件（3 个测试）在两构型下均 0 警告通过。
 
 2. **实现 `IDEKitCore` 多分栏编辑区布局与泛型状态机** —— 改动地图第 2–6 行及 `IDEKitCoreTests` 编辑区测试（已完成）
@@ -699,8 +699,8 @@ C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1�
 
 ## 实测结果
 
-- **默认构型（`AppleInternal` 开）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit` → 退出码 `0`，0 警告，**50 tests in 13 suites passed**（`TestingSupportTests` 2/1，`IDEKitTests` 32/6，`IDEKitCoreTests` 16/6）。
-- **公开构型（`--disable-default-traits`，`AppleInternal` 关）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public` → 退出码 `0`，0 警告，**50 tests in 13 suites passed**。
+- **默认构型（`AppleInternal` 开）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test` → 退出码 `0`，0 警告，**50 tests in 13 suites passed**（`TestingSupportTests` 2/1，`IDEKitTests` 32/6，`IDEKitCoreTests` 16/6）。
+- **公开构型（`--disable-default-traits`，`AppleInternal` 关）**：`USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits` → 退出码 `0`，0 警告，**50 tests in 13 suites passed**。
 - **土耳其语 Locale 回归**：`LC_ALL=tr_TR.UTF-8 LANG=tr_TR.UTF-8` 下 `IDEKitCoreTests.NavigatorTextFilterAndRankingTests` → 退出码 `0`，全部通过。
 - **静态隔离检查**：`IDEKitCore` 零外部依赖、零 `AppKit`；全仓 `Sources/` 零 `RxSwift`、`CocoaCoordinator`、`SnapKit`、`SFSymbols`、`Ifrit`、`FuzzySearch`、`SourceEditor` 与 `localizedStandardContains`。
 
@@ -708,7 +708,7 @@ C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1�
 
 - **发布 `UIFoundation 0.56.0` 并切换版本依赖**：待 `UIFoundation` 为 `0054` 打出 `0.56.0` tag 后，将本包 `Package.swift` 中 `UIFoundation` 从 `branch: "main"` 改为 `from: "0.56.0"`。
 - **创建 GitHub 远端仓库并发布 `0.1.0`**：待本包落地验收后按用户决策建远端并推送。
-- **`Machina` 与 `RuntimeViewer` 接入本包**：另开批次升级 `Machina` 依赖基线并接入 `IDEKit`；将 `RuntimeViewer` 切到 `UIFoundation 0054`、`SourceEditorExtensions` 与 `IDEKit` 并删除旧重复文件。
+- **另一个宿主应用与 `RuntimeViewer` 接入本包**：另开批次升级它的依赖基线并接入 `IDEKit`；将 `RuntimeViewer` 切到 `UIFoundation 0054` 与 `IDEKit` 并删除旧重复文件。
 
 ## 决策日志
 
@@ -717,7 +717,7 @@ C3. **检查点：全量双构型最终交付验收** —— 依赖：步骤 1�
 | 2026-12-22 | Created as Draft | 承接 `RuntimeViewer` 可复用 UI 第三批抽取计划，新建零 `RxSwift` 共享桌面 IDE 壳层包 `IDEKit`（`IDEKitCore` + `IDEKit`）。 |
 | 2026-12-22 | 可选工序选定 | 可选工序：用了「带验收」，没用「独立方案对比」、「做小实验」。 |
 | 2026-12-22 | 核心架构拍板 | 定为泛型化整套编辑区状态机、`IDEKitCore` 零第三方依赖可插拔过滤匹配器、默认开启的 `AppleInternal` trait，以及首版一次收齐核心壳层与配套适配器；否掉只抽纯布局几何、直接依赖 `Ifrit`/`FuzzySearch`、硬依赖 `AppleInternal` 及精简拆分首版。 |
-| 2026-12-22 | 排除重复组件 | 经全仓调研证实 OKLCH 调暗仅编辑器使用且已在 `SourceEditorExtensionsCore` 落地，`FloatingPlatterView`/`CenteringClipView` 已被 `AppKitPlus` 覆盖，故不再重复抽入本包。 |
+| 2026-12-22 | 排除重复组件 | 经全仓调研证实 OKLCH 调暗仅编辑器使用且已在源码编辑器桥接库落地，`FloatingPlatterView`/`CenteringClipView` 已被 `AppKitPlus` 覆盖，故不再重复抽入本包。 |
 | 2026-12-22 | Accepted | 用户批准提案，初始化 `IDEKit` 仓库并开始按步实现。 |
 | 2026-12-22 | 泛型适配器内部代理与 `FilterFieldStateObservation` | 泛型适配器改用内部非泛型 `@MainActor NSObject` 代理对接 `AppKitPlus`（规避 Swift 泛型类不可声明 `@objc` 限制）；`FilterFieldStateStoring` 观察返回值改为自取消的 `FilterFieldStateObservation`，避免析构时误从 `NotificationCenter.default` 注销造成泄漏。 |
 | 2026-12-22 | 第 1 轮自审修复与裁决 | 修复 `NaN` 钳位崩溃、`NSView+Skeleton` 快速隐藏再显示破坏文本属性、`NavigatorTabViewController` 首次默认选末位/残余 tooltip/`autosaveName` 覆盖、`TitleActivityIndicatorView` 不确定旋转状态机、`SkeletonPlaceholderView` 高图标约束冲突、`NavigationStackChange` 缩减重建与 Glass 模式选择器间距，并补齐行为清单回归测试；保留 Xcode 27 标题环不确定态隐藏计数徽标设计并记入 `ReviewDecisions.md`。 |

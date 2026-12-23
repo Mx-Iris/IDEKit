@@ -211,7 +211,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="summary">
   <h2>摘要</h2>
   <p>打开一个条目之前，在窗口上盖一层透明浮层，让用户用鼠标或方向键选「在哪个分栏打开」，也可以选两个分栏之间的位置插入新分栏。选中的地方用强调色标出，并写明会发生什么（Open in Editor / Open in New Editor）。</p>
-  <p>同一个浮层也能只列分栏、不列插入位置，用来做「把焦点移到某个分栏」。Machina 与 RuntimeViewer 分栏一多，就不必再靠「下一个分栏」去猜条目会开在哪。</p>
+  <p>同一个浮层也能只列分栏、不列插入位置，用来做「把焦点移到某个分栏」。宿主的分栏一多，就不必再靠「下一个分栏」去猜条目会开在哪。</p>
 </section>
 
 <section id="motivation">
@@ -222,7 +222,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>已有多个分栏时，没有「打开到新分栏」。</strong><code>.nextEditorPane</code> 只在仅有一个分栏时才新建；其余情况要先 <code>addPane</code> 再 <code>open</code>，而 <code>addPane</code> 会把当前条目放进新分栏，它的后退历史里就多出一条用户没打开过的内容。</li>
     <li><strong>插入位置只能相对当前焦点分栏。</strong><code>EditorArea.insertPane</code> 固定以 <code>focusedPaneIdentifier</code> 为基准。</li>
   </ul>
-  <p>Machina 是看反汇编、引用和类型的工具，同时开三四个分栏对照是常态，正好落在这三个缺口上。Xcode 用 <code>IDENavigationOverlay</code> 解决同一个问题。</p>
+  <p>宿主应用里同时开三四个分栏对照是常态，正好落在这三个缺口上。Xcode 用 <code>IDENavigationOverlay</code> 解决同一个问题。</p>
 </section>
 
 <section id="proposal">
@@ -641,7 +641,7 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
       <ul>
         <li><code>EditorLayout</code> 就是照 Xcode 的两层分栏规则写的，<code>insert(_:placed:relativeTo:)</code> 覆盖了浮层的全部插入结果，包括「插在整个子分栏组之后」和「只有一个分栏时改变根方向」。</li>
         <li>缺的是：列出目标、方向键规则、相对任意分栏打开条目。</li>
-        <li>使用方：Machina 刚接入 IDEKit 0.1.0，还没有编辑区代码；RuntimeViewer 的 <code>next</code> 分支仍用自己的一份 <code>EditorLayout</code>。没有需要迁就的旧调用。</li>
+        <li>使用方：另一个宿主刚接入 IDEKit 0.1.0，还没有编辑区代码；RuntimeViewer 的 <code>next</code> 分支仍用自己的一份 <code>EditorLayout</code>。没有需要迁就的旧调用。</li>
       </ul>
     </div>
   </details>
@@ -651,7 +651,7 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
   <h2>影响</h2>
   <ul>
     <li><strong>源码兼容性</strong>：纯新增。<code>EditorOpenDestination</code> 不加 case，已有的穷举 <code>switch</code> 不受影响。</li>
-    <li><strong>下游</strong>：本仓库的 <code>IDEKitCore</code>、<code>IDEKit</code>；<code>Machina</code> 建编辑区时直接使用；<code>RuntimeViewer</code> 换用 IDEKit 的编辑区之后可用。</li>
+    <li><strong>下游</strong>：本仓库的 <code>IDEKitCore</code>、<code>IDEKit</code>；另一个宿主应用建编辑区时直接使用；<code>RuntimeViewer</code> 换用 IDEKit 的编辑区之后可用。</li>
     <li><strong>release note</strong>：新增分栏选择浮层 <code>NavigationOverlay</code>，以及 <code>EditorArea.open(_:at:)</code>。</li>
     <li><strong>示例 App 的构建限制</strong>：它按本地包的目录名找 IDEKit，只能从名为 <code>IDEKit</code> 的检出里构建；从 <code>.worktrees/IDEKit-&lt;用途&gt;</code> 构建时，先把工作树复制到名为 <code>IDEKit</code> 的临时目录（<code>UIFoundation</code> 的示例工程实测过同样的限制）。</li>
   </ul>
@@ -718,7 +718,7 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
 <section id="follow-ups">
   <h2>后续项</h2>
   <ul>
-    <li><strong>一次覆盖多个窗口</strong>：等 Machina 定下「一个程序数据库、多个窗口」的窗口模型再做。</li>
+    <li><strong>一次覆盖多个窗口</strong>：等有宿主需要多窗口时再做。</li>
   </ul>
 </section>
 
