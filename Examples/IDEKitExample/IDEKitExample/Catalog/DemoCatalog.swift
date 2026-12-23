@@ -15,6 +15,11 @@ enum DemoCatalog {
                 initialState: stateName.flatMap(ExhibitGalleryDemoViewController.InitialState.init(rawValue:))
             )
         },
+        Demo(identifier: "editorBottomBar", title: "Editor Bottom Bar") { stateName in
+            EditorBottomBarDemoViewController(
+                initialState: stateName.flatMap(EditorBottomBarDemoViewController.InitialState.init(rawValue:))
+            )
+        },
     ]
 
     /// The index of the demo `identifier` names, or the first one when it names none.
