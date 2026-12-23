@@ -117,3 +117,16 @@
 |------|------|----------|------|------------------------|------|
 | H1-1 | `Sources/IDEKit/Adapters/NavigatorTextFilterFieldAdapter.swift` | `controlTextDidChange(_:)`（R3-1 加的）每次按键读 `encodedState`，使过滤框失去 0.2 秒的键入停顿，每个字符都上报一次过滤 | 已修 | 删掉这个方法；R3-1 守住的行为由菜单动作时的比较保证。回归测试：`navigatorTextFilterFieldAdapterReportsTypingAfterAPause`（修前红、修后绿）、`navigatorTextFilterFieldAdapterTypingSiblingKeepsClearedRecents` | 2026-12-23 |
 | H1-2 | `Sources/IDEKit/Adapters/FindQueryFieldMenuAdapter.swift` | 最近查询的菜单项只带下标，菜单开着时 `recentQueries` 变了，选中的是新列表同一下标的那条 | 已修 | 菜单项改为携带查询本身。回归测试：`findQueryFieldMenuAdapterChoosesTheShownQuery`（修前红、修后绿） | 2026-12-23 |
+
+## 2026-12-23 — `draft-editor-bottom-bar` 第 1 轮独立审查
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| EB-R1-1 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 第 5 步标了完成，证据与实测结果却空着 | 已修 | 补上最终代码的验证结果 | 2026-12-23 |
+| EB-R1-2 | 同上 | 第 3 步证据里失败测试的数目与说法对不上 | 已修 | 当时去掉的还有背景位置与指针，其中一个失败是测试辅助自己的错；改成 6 个并写全去掉了什么 | 2026-12-23 |
+| EB-R1-3 | `Sources/IDEKit/BottomBar/EditorBottomBar.swift` | 栏的无障碍角色与名字没有测试 | 已修 | `accessibilityOfBar`；行为清单补上这一条 | 2026-12-23 |
+| EB-R1-4 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 提案说一个条目同时在两条栏里会断言，回归契约说发布版不报错 | 已修 | 以实测为准，提案照改 | 2026-12-23 |
+| EB-R1-5 | `README.md`、`Package.swift` | `AppleInternal` trait 的说明漏了底栏背景 | 已修 | 补上 | 2026-12-23 |
+| EB-R1-6 | `EditorBottomBar.swift`、`Guides/EditorBottomBar.md` | 「前侧不隐藏」只对固定宽度的条目成立 | 已修 | 注释与指南第 5 节写明贴合内容、占满宽度的条目不分前后侧都会让位 | 2026-12-23 |
+| EB-R1-7 | `Sources/IDEKit/BottomBar/EditorBottomBarContainerView.swift` | 容器自己有底部安全区时，栏被盖住，内容却让出两份高度 | 已修 | 栏的底边改钉在安全区上；`safeAreaOfContainer` | 2026-12-23 |
+| EB-R1-8 | `Examples/IDEKitExample/IDEKitExample/Demos/EditorBottomBarDemoViewController.swift` | 连同行尾换行选中一整行，显示「2 lines」 | 已修 | 不数末尾的空行；Xcode 对同一选区显示什么没有查，注释不再说「与 Xcode 相同」 | 2026-12-23 |

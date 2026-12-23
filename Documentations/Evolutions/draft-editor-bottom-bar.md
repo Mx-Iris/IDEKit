@@ -242,7 +242,7 @@ container.bottomBar.editorContent = paneController(for: editorArea.focusedPaneId
 
 - **合并**：前侧 = `areaContent` 的组 + `editorContent` 的组；后侧 = `editorContent` 的组 + `areaContent` 的组。两份内容的组不会并成一组，中间总有分隔线。
 - **不另设标脏**：两份内容一变就把合并好的数组交给 `NSControlBar`，它自己攒到下一趟布局。
-- **内容指回栏**：弱引用。把一份内容交给另一条栏时，先让原来那条的 `editorContent` 变成 `nil`，否则同一个 item 会同时在两条栏里，`NSControlBar` 会断言。某条栏的 `areaContent` 不能拿去当 `editorContent`，这样写会直接终止。
+- **内容指回栏**：弱引用。把一份内容交给另一条栏时，先让原来那条的 `editorContent` 变成 `nil`，否则同一个 item 会有一刻同时在两条栏里，`NSControlBar` 把这列为使用错误（发布版不报错，只是把它挪过去）。某条栏的 `areaContent` 不能拿去当 `editorContent`，这样写会直接终止。
 - **高度**：`NSControlBar` 的固有高度加 1 pt 边线，不自己写死 36 与 27。
 - **边距**：`controlBar.contentInsets` 上下 2、左右 8。`controlBar` 左右钉在安全区上，避开侧边栏；窗口圆角由它自己让：贴着底角时两侧是 16，不是 8。
 
@@ -258,6 +258,7 @@ container.bottomBar.editorContent = paneController(for: editorArea.focusedPaneId
 
 - 从后到前：`captureView`（有的话）、`contentSafeAreaView`、背景、栏。`captureView`、背景与栏都框在底部那一条。
 - `contentView` 外面包一层 `contentSafeAreaView`，栏的总高设在这一层的 `additionalSafeAreaInsets.bottom`，隐藏时设 0。直接设在 `contentView` 上会盖掉宿主自己设的值。高度在一个系统上是固定的，不需要跟踪栏的大小变化。
+- 栏的底边钉在容器的安全区上，不是容器的底边：内容让出的是「容器原有的底部安全区加栏高」，栏要停在同一个位置。
 - 栏盖在内容上面，点击自然落在它身上；指针用 AppKitPlus 的 `NSCursorInteraction` 固定成箭头。
 
 ## 影响
@@ -288,6 +289,7 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 一份内容交给另一条栏后，原来那条不再显示它
      - 栏变窄时分栏的后侧条目先隐藏，固定的后侧条目后隐藏，前侧不隐藏
      - 栏销毁后内容不留着它
+     - 栏是一个有名字的组
    - 验收：`queued-build swift test --filter EditorBottomBarTests` 两种 trait 配置各跑一次 → 退出码 0，有汇总行（只有单元测试）
    - 证据：默认配置与 `--disable-default-traits` 都是退出码 0，`Test run with 9 tests in 1 suite passed`，零警告；合并条目的函数留空时 9 个里有 21 处失败。升级前后比过 0.30.0 与 0.31.0 的头文件，没有与本仓库类型重名的成员
 2. ✅ **文字条目** —— `EditorStatusTextItem.swift`
@@ -309,8 +311,9 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 点栏的空白处，底下的视图收不到
      - 侧边栏盖住一部分时，条目从安全区里开始排，背景铺满
      - 宿主设在自己内容上的安全区不被改动
+     - 容器自己有底部安全区时，栏停在它上面，最后一行仍在栏上边
    - 验收：同一条命令 → 退出码 0；指针形状与背景效果放到步骤 4 的示例里看
-   - 证据：两种配置跑全部测试都是退出码 0，三条汇总行 2、290、87 个通过，零警告；去掉安全区与隐藏的实现时 7 个测试失败
+   - 证据：两种配置跑全部测试都是退出码 0，三条汇总行 2、290、87 个通过，零警告；去掉安全区、隐藏、背景位置与指针的实现时 6 个测试失败
 4. ✅ **示例页** —— `EditorBottomBarDemoViewController.swift`、`DemoCatalog.swift`、`AGENTS.md`
    - 依赖：步骤 2、3
    - 行为：两个文本分栏，点哪个哪个有焦点，行列号跟着光标走；页顶的滑块改编辑区的宽度，复选框收起整条栏；`-IDEKitExampleDemo editorBottomBar`，状态 `trailingPane`（焦点在右边）、`narrow`（编辑区收到最窄）、`scrolledToEnd`（两边滚到底）
@@ -320,7 +323,7 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
    - 依赖：步骤 4
    - 行为：指南里的例子能编译；契约写明内容对象只能在一条栏里、文字条目为什么不用贴合内容、`captureView` 为什么在内容后面
    - 验收：`queued-build swift test` 两种 trait 配置各跑一次 → 退出码 0、零警告、汇总行齐全
-   - 证据：（实现时填）
+   - 证据：两种配置都是退出码 0、零警告，三条汇总行 2、292、87 个通过；指南里的例子放进测试目标编译过
 
 C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
    - 验收：要你看，在示例页里试：
@@ -332,7 +335,13 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 
 ## 实测结果
 
-实现后填写。
+在 macOS 27.2、Xcode 27.2 上：
+
+- `swift test` 与 `swift test --disable-default-traits`：都是退出码 0、零警告，三条汇总行 2、292、87 个通过，其中底栏 24 个。
+- 示例 App 编译退出码 0、零警告。
+- `IDEKitCore` 按 iOS 编译退出码 0（合进上游的新平台要求之后）。
+- 示例页的布局在测试进程里量过：栏高 37（36 加 1 点上边线）；两个文本视图滚到底时，末行正好停在栏的上边；光标跳到文末时停在栏上方 6 点，不会躲到栏底下。
+- 没做的：macOS 14、15、26 上没有跑过；指针形状、滚动时的模糊效果要用鼠标和眼睛看（检查点 C1）。
 
 ## 后续项
 

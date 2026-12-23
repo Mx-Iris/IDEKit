@@ -17,7 +17,7 @@ A zero-RxSwift desktop IDE shell framework for macOS (`Swift 6`, `macOS 14+`), s
 
 ## Traits
 
-- `AppleInternal` (**enabled by default**): Forwards `UIFoundation`'s `AppleInternal` trait for `ScrollPocketBarView` and vibrancy compositing filters (`plusL`/`plusD`). Disable with `--disable-default-traits` for a public-AppKit-only build.
+- `AppleInternal` (**enabled by default**): Forwards `UIFoundation`'s `AppleInternal` trait for `ScrollPocketBarView`, vibrancy compositing filters (`plusL`/`plusD`) and the scroll edge effect below the editor bottom bar, which has a system material without it. Disable with `--disable-default-traits` for a public-AppKit-only build.
 
 ## Usage
 

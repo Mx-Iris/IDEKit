@@ -64,7 +64,7 @@ let package = Package(
     traits: [
         .trait(
             name: "AppleInternal",
-            description: "Enable UIFoundation AppleInternal capabilities (ScrollPocketBarView and vibrancy compositing filters)."
+            description: "Enable UIFoundation AppleInternal capabilities (ScrollPocketBarView, vibrancy compositing filters and the edge effect of the editor bottom bar)."
         ),
         .default(enabledTraits: ["AppleInternal"]),
     ],

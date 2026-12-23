@@ -66,13 +66,14 @@ container.bottomBar.editorContent = focusedPaneController.bottomBarContent
 
 ## 5. 放不下的时候
 
-依次让位：贴合内容或占满宽度的条目先变窄，然后焦点分栏的后侧条目隐藏，最后是固定的后侧条目。前侧不隐藏，必须留住的按钮放前侧。没有溢出菜单。
+依次让位：贴合内容或占满宽度的条目先变窄，窄到 `minimumWidth` 以下就隐藏，不分前后侧；然后焦点分栏的后侧条目隐藏，最后是固定的后侧条目。前侧固定宽度的条目不隐藏，必须留住的按钮放在那里。没有溢出菜单。
 
 ## 6. 容器做了什么
 
 - 栏的高度算进内容的底部安全区。滚动视图默认会自己避开它；自己关掉 `automaticallyAdjustsContentInsets` 的，要自己留出 `safeAreaInsets.bottom`。
 - 你在自己的视图上设的 `additionalSafeAreaInsets` 不会被改动，两者相加。
 - 侧边栏盖住编辑区的一部分时，背景仍然铺满，条目只排在没被盖住的那段里。
+- 容器的底部已经被别的东西盖住时（它自己有底部安全区），栏停在那上面。
 - `isBottomBarHidden` 收起整条栏，并把高度还给内容。没有条目时栏仍然在，要不要收起由宿主定。
 - 栏上点击不会落到底下的编辑器，指针是箭头。
 - 背景：开着 `AppleInternal` trait 且是 macOS 26 起，用系统的滚动边缘效果，与 Xcode 一样；否则是系统材质。

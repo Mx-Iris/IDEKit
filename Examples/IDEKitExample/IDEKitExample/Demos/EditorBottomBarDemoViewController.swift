@@ -244,11 +244,16 @@ private final class TextPaneViewController: NSViewController, NSTextViewDelegate
         updatePosition()
     }
 
-    /// Says what Xcode does: where the caret is, or how much is selected.
+    /// Says where the caret is, or how much is selected, in Xcode's words.
     private func updatePosition() {
         let text = textView.string as NSString
         let selectedRange = textView.selectedRange()
-        let selectedLineCount = text.substring(with: selectedRange).components(separatedBy: "\n").count
+        var selectedText = text.substring(with: selectedRange)
+        // A line selected along with its line break is still one line.
+        if selectedText.hasSuffix("\n") {
+            selectedText.removeLast()
+        }
+        let selectedLineCount = selectedText.components(separatedBy: "\n").count
         if textView.selectedRanges.count > 1 {
             positionItem.text = "\(textView.selectedRanges.count) selected ranges"
         } else if selectedLineCount > 1 {
