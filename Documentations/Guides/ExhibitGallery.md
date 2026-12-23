@@ -2,7 +2,7 @@
 
 `ExhibitGalleryViewController` 是一个可滚动的页面，竖排多张可折叠的卡片，每张卡片一个标题栏加一段由宿主提供的内容。最常见的用法是把一个符号的全部引用处排在一页里，每张卡片放一段代码，不必逐条点开再返回。
 
-所在模块：`IDEKit`。配套提案：[代码片段画廊](../Evolutions/draft-exhibit-gallery.md)。能打开看的例子：示例 App 的 Exhibit Gallery 页。
+所在模块：`IDEKit`。配套提案：[代码片段画廊](../Evolutions/0003-exhibit-gallery.md)。能打开看的例子：示例 App 的 Exhibit Gallery 页。
 
 ## 1. 什么时候用
 

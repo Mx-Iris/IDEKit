@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 分栏选择浮层</title>
+<title>0002 - 分栏选择浮层</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,15 +177,15 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 分栏选择浮层</h1>
+  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">0002</span></p>
+  <h1><span class="proposal-number">0002</span> 分栏选择浮层</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-23</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-navigation-overlay.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0002-navigation-overlay.md</code></dd></div>
     <div><dt>配套文档</dt><dd><a href="../Guides/NavigationOverlay.md">使用指南</a> · <a href="../Internal/AppKitRegressionContracts.md">回归契约</a></dd></div>
-    <div><dt>关联提案</dt><dd><a href="0001-initial-idekit-package.html">0001</a> · <a href="draft-exhibit-gallery.html">代码片段画廊</a></dd></div>
+    <div><dt>关联提案</dt><dd><a href="0001-initial-idekit-package.html">0001</a> · <a href="0003-exhibit-gallery.html">代码片段画廊</a></dd></div>
   </dl>
 </header>
 
@@ -728,8 +728,9 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
     </li>
   </ol>
   <div class="callout callout-note">
-    <p class="callout-title">检查点 C1：在三个分栏里挑任意位置打开条目（依赖：步骤 1–7）</p>
+    <p class="callout-title">✅ 检查点 C1：在三个分栏里挑任意位置打开条目（依赖：步骤 1–7）</p>
     <p>要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变；⌘J 移动焦点；选完或取消后主窗口能直接接收键盘；从别的 App 直接点浮层，第一下就生效</p>
+    <p>证据：用户试用后同意收尾（2026-12-23），没有逐条记录结果</p>
   </div>
 </section>
 
@@ -764,7 +765,7 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>20 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>21 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -790,6 +791,7 @@ extension NavigationOverlay where TargetIdentifier == EditorPaneTarget {
           <tr><td class="numeric">2026-12-22</td><td>唤出浮层的按键没松开前，重复事件一律不理</td><td>按住 ⌘J 时 J 会被当成「向下」，⌘ 又可能先松开</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>窗口不在屏幕上时立刻返回 <code>nil</code></td><td>浮层不会出现，也不会再有通知来结束它</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>实现完成，待用户看过后收尾</td><td>使用指南 <code>NavigationOverlay.md</code> 已写；没有新术语要进术语表</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>Implemented</td><td>正式编号 <code>0002</code>，随实现进入 <code>main</code>；使用指南与回归契约第 7 节已随批交付，没有新术语</td></tr>
         </tbody>
       </table>
       </div>

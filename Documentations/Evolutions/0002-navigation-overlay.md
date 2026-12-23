@@ -1,12 +1,12 @@
-# Draft - 分栏选择浮层
+# 0002 - 分栏选择浮层
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-22
-- **最后更新**: 2026-12-22
+- **最后更新**: 2026-12-23
 - **所属愿景**: 无
-- **关联提案**: [`0001`](0001-initial-idekit-package.md)（`EditorLayout` / `EditorArea` 的来源）、[`draft-exhibit-gallery`](draft-exhibit-gallery.md)（同一批从 Xcode 移植的组件，互不依赖）
-- **实现分支 / PR**: `feature/navigation-overlay`
+- **关联提案**: [`0001`](0001-initial-idekit-package.md)（`EditorLayout` / `EditorArea` 的来源）、[`0003-exhibit-gallery`](0003-exhibit-gallery.md)（同一批从 Xcode 移植的组件，互不依赖）
+- **实现分支 / PR**: `feature/navigation-overlay`（已合进 `main`）
 - **配套文档**: [`NavigationOverlay.md`](../Guides/NavigationOverlay.md)、[`AppKitRegressionContracts.md`](../Internal/AppKitRegressionContracts.md) 第 7 节
 - **网页版**: 同目录同名的 `.html`
 
@@ -454,9 +454,9 @@ App 在后台时打开浮层，浮层拿不到 key；等 App 激活、父窗口�
    - 验收：指南里的示例代码与演示页用的是同一段调用，示例 App 构建成功
    - 证据：示例工程构建 → 退出码 0，`** BUILD SUCCEEDED **`；指南第 2、3 节与演示页的 `openEntry`、`moveFocus` 是同一段调用。`NavigationOverlayTests` 81 个、全套每种配置 159 个通过（当时的数目），零警告。截图：经便捷入口弹出的插入条与第 5 步一致，页面顶部有两个按钮
 
-C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖：步骤 1–7
+C1. ✅ **检查点：在三个分栏里挑任意位置打开条目** —— 依赖：步骤 1–7
    - 验收：要你看：示例 App 的浮层页里，用鼠标和方向键各选一次插入位置，新分栏出现在插入条所在处；按 Esc 后编辑区不变；⌘J 移动焦点；选完或取消后主窗口能直接接收键盘；从别的 App 直接点浮层，第一下就生效
-   - 证据：等用户操作示例 App 后填
+   - 证据：用户试用后同意收尾（2026-12-23），没有逐条记录结果
 
 ## 实测结果
 
@@ -500,3 +500,4 @@ C1. **检查点：在三个分栏里挑任意位置打开条目** —— 依赖�
 | 2026-12-22 | 唤出浮层的按键没松开前，重复事件一律不理 | 按住 ⌘J 时 J 会被当成「向下」，⌘ 又可能先松开 |
 | 2026-12-22 | 窗口不在屏幕上时立刻返回 `nil` | 浮层不会出现，也不会再有通知来结束它 |
 | 2026-12-22 | 实现完成，待用户看过后收尾 | 使用指南 `NavigationOverlay.md` 已写；没有新术语要进术语表 |
+| 2026-12-23 | Implemented | 正式编号 `0002`，随实现进入 `main`；使用指南与回归契约第 7 节已随批交付，没有新术语 |

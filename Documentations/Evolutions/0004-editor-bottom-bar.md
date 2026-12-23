@@ -1,12 +1,12 @@
-# Draft - 编辑器底栏
+# 0004 - 编辑器底栏
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-22
 - **最后更新**: 2026-12-23
 - **所属愿景**: 无
-- **关联提案**: [`draft-navigation-overlay`](draft-navigation-overlay.md)、[`draft-exhibit-gallery`](draft-exhibit-gallery.md)（同一批从 Xcode 移植的组件；示例 App 由前者建立）
-- **实现分支 / PR**: `feature/editor-bottom-bar`
+- **关联提案**: [`0002-navigation-overlay`](0002-navigation-overlay.md)、[`0003-exhibit-gallery`](0003-exhibit-gallery.md)（同一批从 Xcode 移植的组件；示例 App 由前者建立）
+- **实现分支 / PR**: `feature/editor-bottom-bar`（已合进 `main`）
 - **配套文档**: [`Guides/EditorBottomBar.md`](../Guides/EditorBottomBar.md)、[`Internal/AppKitRegressionContracts.md`](../Internal/AppKitRegressionContracts.md) 第 9 节
 - **网页版**: 同目录同名的 `.html`
 
@@ -332,13 +332,13 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
    - 验收：`queued-build swift test` 两种 trait 配置各跑一次 → 退出码 0、零警告、汇总行齐全
    - 证据：两种配置都是退出码 0、零警告，三条汇总行 2、296、87 个通过；指南里的例子放进测试目标编译过
 
-C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
+C1. ✅ **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
    - 验收：要你看，在示例页里试：
      - 在两个分栏之间切换焦点，行列号跟着换，两端的按钮不动
      - 用页顶的 Width 滑块慢慢收窄再拉宽，行列号先整个消失，再完整回来
      - 指针移到栏上变成箭头，点空白处光标不动
      - 快速滚动时栏底下的模糊效果不闪
-   - 证据：等你在示例页里看过后填
+   - 证据：用户试用后同意收尾（2026-12-23），没有逐条记录结果
 
 ## 实测结果
 
@@ -346,9 +346,9 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 
 - `swift test` 与 `swift test --disable-default-traits`：都是退出码 0、零警告，三条汇总行 2、296、87 个通过，其中底栏 27 个。
 - 示例 App 编译退出码 0、零警告。
-- `IDEKitCore` 按 iOS 编译退出码 0（合进上游的新平台要求之后）。
+- `IDEKitCore` 按 iOS、Mac Catalyst、tvOS、visionOS 各编译一次，都是退出码 0。
 - 示例页的布局在测试进程里量过：栏高 37（36 加 1 点上边线）；两个文本视图滚到底时，末行正好停在栏的上边；光标跳到文末时停在栏上方 6 点，不会躲到栏底下。
-- 没做的：macOS 14、15、26 上没有跑过；指针形状、滚动时的模糊效果要用鼠标和眼睛看（检查点 C1）。
+- 没做的：macOS 14、15、26 上没有跑过；指针形状、滚动时的模糊效果没有自动验证，用户试用过示例 App（检查点 C1），没有逐条记录结果。
 
 ## 后续项
 
@@ -376,3 +376,4 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 | 2026-12-23 | 指针用 `NSCursorInteraction`，不自己加跟踪区域 | AppKitPlus 已有，栏里的输入框还能保留自己的光标 |
 | 2026-12-23 | 示例页用滑块改编辑区的宽度，不靠窗口 | 示例窗口有最小宽度，收到最窄时栏上仍放得下行列号 |
 | 2026-12-23 | 实现完成，待用户看过后收尾 | 五步都做完，独立审查三轮；配套指南已写，没有新术语 |
+| 2026-12-23 | Implemented | 正式编号 `0004`，随实现进入 `main`；使用指南与回归契约第 9 节已随批交付，没有新术语 |

@@ -50,16 +50,16 @@
 | R3-6 | `Sources/IDEKit/Toolbar/TitleActivityIndicatorView.swift` | `playRetraction` 按值捕获发起时的 `isDeterminate`，0.15 s 回缩期内切不确定态仍触发 `rollBack()` | 已修（未复审） | 延迟回调改为读取当前 `self.fractionCompleted`，仅仍为确定进度 `< 1` 时触发 `rollBack()`；回归测试：`titleActivityIndicatorRollbackDoesNotLockUp` | 2026-12-22 |
 | R3-7 | `Tests/IDEKitCoreTests/EditorAreaStateMachineTests.swift` | `closeTab` 注释与实现相反且未覆盖单标签窗格分支 | 已修（未复审） | 修正注释并补测唯一窗格唯一标签返回 `false`、多窗格单标签联动关闭该窗格两条分支 | 2026-12-22 |
 
-## 2026-12-22 — `draft-navigation-overlay` 第 1 轮独立审查
+## 2026-12-22 — `0002-navigation-overlay` 第 1 轮独立审查
 
 | 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
 |------|------|----------|------|------------------------|------|
 | NO-R1-1 | `Sources/IDEKit/NavigationOverlay/NavigationOverlay+EditorPane.swift` | 浮层开着时关掉子分栏组的最后一个分栏，整组的边仍可选，返回的目标却以已关掉的分栏命名，`EditorArea.open(_:at:)` 打不开 | 已修 | 返回前改用组内还在窗口里的分栏命名；回归测试：`edgeOfSplitWithClosedLastPane` | 2026-12-22 |
 | NO-R1-2 | `Sources/IDEKit/NavigationOverlay/NavigationOverlay.swift` | 窗口已经关闭、最小化或 `orderOut` 时调用 `selectTarget(in:)`，浮层不出现，调用一直不返回 | 已修 | 先查 `window.isVisible`，不在屏幕上就立刻返回 `nil`；测试窗口从不上屏，用任务局部值 `NavigationOverlayRequirements.needsWindowOnScreen` 关掉检查；回归测试：`windowOffScreen` | 2026-12-22 |
 | NO-R1-3 | `Sources/IDEKit/NavigationOverlay/NavigationOverlaySession.swift` | `orderOut` 靠遮挡状态通知得知，窗口原本被完全遮住时收不到 | 已修 | 探针实测 `orderOut` 时遮挡通知不来，而 `isVisible` 的 KVO 当场触发，改为观察后者；回归测试：`cancellation(.coveredWindowOrderedOut)` 改用真实的 `orderOut` | 2026-12-22 |
-| NO-R1-4 | `Documentations/Evolutions/draft-navigation-overlay.md` | 「测试约束」写的内部方法与实际测试方式不符 | 已修 | 改成现状：把构造的 `NSEvent` 直接交给窗口或视图的方法 | 2026-12-22 |
+| NO-R1-4 | `Documentations/Evolutions/0002-navigation-overlay.md` | 「测试约束」写的内部方法与实际测试方式不符 | 已修 | 改成现状：把构造的 `NSEvent` 直接交给窗口或视图的方法 | 2026-12-22 |
 
-## 2026-12-22 — `draft-navigation-overlay` 第 2 轮独立审查
+## 2026-12-22 — `0002-navigation-overlay` 第 2 轮独立审查
 
 | 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
 |------|------|----------|------|------------------------|------|
@@ -69,14 +69,14 @@
 | NO-R2-4 | `Tests/IDEKitTests/NavigationOverlayTests.swift` | `coveredWindowBecomingKeyFirst` 没有断言浮层请求成为 key，删掉那行实现测试照样通过 | 已修 | 用记录 `makeKey()` 次数的浮层窗口补上断言，并确认删掉实现后变红 | 2026-12-22 |
 | NO-V-1 | `Tests/IDEKitTests/TitleToolbarItemAndIndicatorTests.swift` | 旧用例 `navigationHistoryToolbarItemContracts` 调 `performClick(_:)`，约 35 ms 后测试进程被系统以退出码 0 结束，尚未跑完的浮层测试悄悄不跑（验证时发现，非审查者报告） | 已修 | 改为直接发送动作；修后两种配置共连跑 8 次，每次三条汇总行齐全。`AGENTS.md` 写明只看退出码不够 | 2026-12-22 |
 
-## 2026-12-22 — `draft-navigation-overlay` 第 3 轮独立审查
+## 2026-12-22 — `0002-navigation-overlay` 第 3 轮独立审查
 
 | 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
 |------|------|----------|------|------------------------|------|
 | NO-R3-1 | `Sources/IDEKit/Containers/AreaSegmentedControl.swift`、`Tests/IDEKitTests/SplitAndNavigatorContainerTests.swift` | `simulateClick(forSegment:)` 内部调 `performClick(_:)`，违反「测试不得调用」的新规则（NO-V-1 横向排查漏掉的同类） | 已修 | 改为 `setNextState()` 加发送动作；去掉控件的状态复原后 `areaSegmentedControlRestoresNormalImage` 仍会变红，说明它守的行为没丢 | 2026-12-22 |
-| NO-R3-2 | `Documentations/Evolutions/draft-navigation-overlay.md` | 流程图里的入口名与参数名、几何函数注释与实现不符 | 已修 | 照实现改正 | 2026-12-22 |
+| NO-R3-2 | `Documentations/Evolutions/0002-navigation-overlay.md` | 流程图里的入口名与参数名、几何函数注释与实现不符 | 已修 | 照实现改正 | 2026-12-22 |
 
-## 2026-12-22 — `draft-exhibit-gallery` 第 1 轮独立审查
+## 2026-12-22 — `0003-exhibit-gallery` 第 1 轮独立审查
 
 | 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
 |------|------|----------|------|------------------------|------|
@@ -86,10 +86,10 @@
 | EG-R1-4 | `Sources/IDEKit/Gallery/ExhibitGalleryDocumentView.swift` | 末尾的卡片比估计的高时，End 键停在离页尾还差一截的地方 | 已修 | End 改设滚动目标，指向最后一张卡片下的页尾；回归测试：`scrollingToEndOfUnknownHeights` | 2026-12-22 |
 | EG-R1-5 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` | 画廊离开窗口再回来，同一段内容重新得到焦点时不选中它的卡片 | 已修 | 离开窗口时清空记录；回归测试：`focusInContentAfterReturning`。宿主自己调 `makeFirstResponder(nil)` 的情形**不修**：它与「换输入框途中焦点先落到窗口」分不开，改了会丢多选 | 2026-12-22 |
 | EG-R1-6 | 同上 | `scrollToVisible` 收到含 NaN 的矩形时进程崩溃（与 R1-1 同类） | 已修 | 位置或高度不是有限值的矩形直接忽略；`estimatedContentHeight` 与上报的高度原本就有防护。回归测试：`scrollingToRectThatIsNowhere` | 2026-12-22 |
-| EG-R1-7 | `Documentations/Evolutions/draft-exhibit-gallery.md` | 架构图仍写最多两趟布局 | 已修 | 改成现状 | 2026-12-22 |
+| EG-R1-7 | `Documentations/Evolutions/0003-exhibit-gallery.md` | 架构图仍写最多两趟布局 | 已修 | 改成现状 | 2026-12-22 |
 | EG-R1-8 | `Examples/IDEKitExample/IDEKitExample/Demos/SnippetViewController.swift` | 按字数乘字宽判断折行，对制表符与中日韩字符不成立 | 已修 | 含这些字符的行一律真排。探针对比系统整篇真排：760 pt 宽时旧写法少 1200 pt，改后一致。示例加了一张含制表符与中日韩字符的卡片，指南写明 | 2026-12-22 |
 
-## 2026-12-22 — `draft-exhibit-gallery` 第 2 轮独立审查
+## 2026-12-22 — `0003-exhibit-gallery` 第 2 轮独立审查
 
 | 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
 |------|------|----------|------|------------------------|------|
@@ -99,7 +99,7 @@
 | EG-R2-4 | 同上 | 输入框拒绝结束编辑时焦点交不出去，标题栏仍被隐藏 | 已修 | 被拒绝时用 `endEditing(for: nil)` 强制结束再接管；回归测试：`focusInTextFieldThatRefuses` | 2026-12-22 |
 | EG-R2-5 | 同上 | 无障碍列表只含已建视图的卡片，听不出后面还有 | **不修** | 缺 VoiceOver 实测，读不出实际影响；并入检查点 C1，记入提案后续项 | 2026-12-22 |
 
-## 2026-12-22 — `draft-exhibit-gallery` 第 3 轮（终轮）独立审查
+## 2026-12-22 — `0003-exhibit-gallery` 第 3 轮（终轮）独立审查
 
 > 注：本轮为最后一轮，以下修复带回归测试并在双构型下全量通过，但没有再审过。
 
@@ -108,7 +108,7 @@
 | EG-R3-1 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` | 内容在画廊布局途中自己滚动页面时，新露出的位置没有卡片，或被下一趟滚回原处 | 已修（未复审） | 每趟比较滚动前后的视口位置，变了就从新位置接着排；有滚动目标时以目标为准。回归测试：`contentThatScrollsWhileLaidOut` | 2026-12-22 |
 | EG-R3-2 | `Sources/IDEKit/Gallery/Exhibit.swift`、`Documentations/Guides/ExhibitGallery.md` | 卡片与浮动标题的两份控件不会自动同步，文档没有说明 | 已修（未复审） | 写进文档注释与指南第 7 节：显示状态的控件要自己跟着模型变。不加刷新接口：控件由宿主建，宿主可以自己观察模型 | 2026-12-22 |
 | EG-R3-3 | `Sources/IDEKit/Gallery/ExhibitGalleryViewController.swift` | 输入框不肯交出焦点时，点别的卡片仍会选中、双击仍会打开 | 已修（未复审） | 焦点交不出来就不处理这次点击；回归测试：`clickWhileTextFieldRefuses` | 2026-12-22 |
-| EG-R3-4 | `Documentations/Evolutions/draft-exhibit-gallery.md` | 步骤 6 的证据停在审查修复之前 | 已修 | 注明以「实测结果」为准，并填写最终数字 | 2026-12-22 |
+| EG-R3-4 | `Documentations/Evolutions/0003-exhibit-gallery.md` | 步骤 6 的证据停在审查修复之前 | 已修 | 注明以「实测结果」为准，并填写最终数字 | 2026-12-22 |
 | EG-R3-5 | 同上 | 改动地图漏列示例 App 与索引的几个文件 | 已修 | 补齐 | 2026-12-22 |
 | EG-R3-6 | 同上 | 推给检查点 C1 的项目没有写进它的验收清单 | 已修 | 补上触控板滚动、前台选中环、VoiceOver 与触控屏 | 2026-12-22 |
 ## 2026-12-23 — 宿主应用接入 `0.1.1` 时的独立审查
@@ -118,20 +118,20 @@
 | H1-1 | `Sources/IDEKit/Adapters/NavigatorTextFilterFieldAdapter.swift` | `controlTextDidChange(_:)`（R3-1 加的）每次按键读 `encodedState`，使过滤框失去 0.2 秒的键入停顿，每个字符都上报一次过滤 | 已修 | 删掉这个方法；R3-1 守住的行为由菜单动作时的比较保证。回归测试：`navigatorTextFilterFieldAdapterReportsTypingAfterAPause`（修前红、修后绿）、`navigatorTextFilterFieldAdapterTypingSiblingKeepsClearedRecents` | 2026-12-23 |
 | H1-2 | `Sources/IDEKit/Adapters/FindQueryFieldMenuAdapter.swift` | 最近查询的菜单项只带下标，菜单开着时 `recentQueries` 变了，选中的是新列表同一下标的那条 | 已修 | 菜单项改为携带查询本身。回归测试：`findQueryFieldMenuAdapterChoosesTheShownQuery`（修前红、修后绿） | 2026-12-23 |
 
-## 2026-12-23 — `draft-editor-bottom-bar` 第 1 轮独立审查
+## 2026-12-23 — `0004-editor-bottom-bar` 第 1 轮独立审查
 
 | 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
 |------|------|----------|------|------------------------|------|
-| EB-R1-1 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 第 5 步标了完成，证据与实测结果却空着 | 已修 | 补上最终代码的验证结果 | 2026-12-23 |
+| EB-R1-1 | `Documentations/Evolutions/0004-editor-bottom-bar.md` | 第 5 步标了完成，证据与实测结果却空着 | 已修 | 补上最终代码的验证结果 | 2026-12-23 |
 | EB-R1-2 | 同上 | 第 3 步证据里失败测试的数目与说法对不上 | 已修 | 当时去掉的还有背景位置与指针，其中一个失败是测试辅助自己的错；改成 6 个并写全去掉了什么 | 2026-12-23 |
 | EB-R1-3 | `Sources/IDEKit/BottomBar/EditorBottomBar.swift` | 栏的无障碍角色与名字没有测试 | 已修 | `accessibilityOfBar`；行为清单补上这一条 | 2026-12-23 |
-| EB-R1-4 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 提案说一个条目同时在两条栏里会断言，回归契约说发布版不报错 | 已修 | 以实测为准，提案照改 | 2026-12-23 |
+| EB-R1-4 | `Documentations/Evolutions/0004-editor-bottom-bar.md` | 提案说一个条目同时在两条栏里会断言，回归契约说发布版不报错 | 已修 | 以实测为准，提案照改 | 2026-12-23 |
 | EB-R1-5 | `README.md`、`Package.swift` | `AppleInternal` trait 的说明漏了底栏背景 | 已修 | 补上 | 2026-12-23 |
 | EB-R1-6 | `EditorBottomBar.swift`、`Guides/EditorBottomBar.md` | 「前侧不隐藏」只对固定宽度的条目成立 | 已修 | 注释与指南第 5 节写明贴合内容、占满宽度的条目不分前后侧都会让位 | 2026-12-23 |
 | EB-R1-7 | `Sources/IDEKit/BottomBar/EditorBottomBarContainerView.swift` | 容器自己有底部安全区时，栏被盖住，内容却让出两份高度 | 已修 | 栏的底边改钉在安全区上；`safeAreaOfContainer` | 2026-12-23 |
 | EB-R1-8 | `Examples/IDEKitExample/IDEKitExample/Demos/EditorBottomBarDemoViewController.swift` | 连同行尾换行选中一整行，显示「2 lines」 | 已修 | 不数末尾的空行；Xcode 对同一选区显示什么没有查，注释不再说「与 Xcode 相同」 | 2026-12-23 |
 
-## 2026-12-23 — `draft-editor-bottom-bar` 第 2 轮独立审查
+## 2026-12-23 — `0004-editor-bottom-bar` 第 2 轮独立审查
 
 | 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
 |------|------|----------|------|------------------------|------|
@@ -140,13 +140,13 @@
 | EB-R2-3 | `Sources/IDEKit/BottomBar/EditorStatusTextItem.swift` | `isHidden` 读到的含「文字为空」，写入的只是宿主那一份，取反会丢掉用户的选择 | **不修** | 控制条靠读它决定要不要排这个条目，读值必须含「文字为空」；注释与指南写明用户的选择要记在宿主自己那里 | 2026-12-23 |
 | EB-R2-4 | `Sources/IDEKit/BottomBar/EditorBottomBar.swift` | 条目在两份内容的同一侧之间分两步挪动，中间会被列两次 | **不修** | 第二步之后结果正确，发布版不报错；指南写明先去掉再加入 | 2026-12-23 |
 | EB-R2-5 | 同上 | 「`areaContent` 不能当 `editorContent`」没有测试 | 已修 | `areaContentAsEditorContent`（退出测试），去掉检查后变红 | 2026-12-23 |
-| EB-R2-6 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 改动地图漏列两个文件 | 已修 | 补齐 | 2026-12-23 |
+| EB-R2-6 | `Documentations/Evolutions/0004-editor-bottom-bar.md` | 改动地图漏列两个文件 | 已修 | 补齐 | 2026-12-23 |
 
-## 2026-12-23 — `draft-editor-bottom-bar` 第 3 轮（终轮）独立审查
+## 2026-12-23 — `0004-editor-bottom-bar` 第 3 轮（终轮）独立审查
 
 > 注：本轮为最后一轮，以下修复带回归测试并在双构型下全量通过，但没有再审过。
 
 | 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
 |------|------|----------|------|------------------------|------|
 | EB-R3-1 | `Sources/IDEKit/BottomBar/EditorStatusTextItem.swift` | 只含换行符的文字显示为空，条目却不隐藏 | 已修 | 改按标签实际显示的文字判断；`textWithLineBreaks` | 2026-12-23 |
-| EB-R3-2 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 第 2、3 步的证据早于审查后补的测试 | 已修 | 注明以「实测结果」为准 | 2026-12-23 |
+| EB-R3-2 | `Documentations/Evolutions/0004-editor-bottom-bar.md` | 第 2、3 步的证据早于审查后补的测试 | 已修 | 注明以「实测结果」为准 | 2026-12-23 |

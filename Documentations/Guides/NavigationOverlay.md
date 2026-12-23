@@ -2,7 +2,7 @@
 
 `NavigationOverlay` 在窗口上盖一层透明浮层，让用户用鼠标或方向键从几个位置里挑一个，挑完把结果交回调用方。最常见的用法是打开条目之前选「开在哪个分栏，或者在哪里插入新分栏」。
 
-所在模块：`IDEKit`。配套提案：[分栏选择浮层](../Evolutions/draft-navigation-overlay.md)。能打开看的例子：示例 App 的 Navigation Overlay 页。
+所在模块：`IDEKit`。配套提案：[分栏选择浮层](../Evolutions/0002-navigation-overlay.md)。能打开看的例子：示例 App 的 Navigation Overlay 页。
 
 ## 1. 什么时候用
 

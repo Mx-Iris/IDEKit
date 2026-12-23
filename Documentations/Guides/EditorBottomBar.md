@@ -2,7 +2,7 @@
 
 `EditorBottomBarContainerView` 在编辑区底部放一条横贯全部分栏的栏。两端是宿主的固定按钮，中间是焦点分栏自己的条目，例如行列号。编辑器的内容从栏底下穿过，滚到底时最后一行停在栏的上边。
 
-所在模块：`IDEKit`。配套提案：[编辑器底栏](../Evolutions/draft-editor-bottom-bar.md)。能打开看的例子：示例 App 的 Editor Bottom Bar 页。
+所在模块：`IDEKit`。配套提案：[编辑器底栏](../Evolutions/0004-editor-bottom-bar.md)。能打开看的例子：示例 App 的 Editor Bottom Bar 页。
 
 ## 1. 什么时候用
 

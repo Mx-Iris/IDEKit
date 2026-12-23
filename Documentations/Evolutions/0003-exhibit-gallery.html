@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 代码片段画廊</title>
+<title>0003 - 代码片段画廊</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,14 +177,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 代码片段画廊</h1>
+  <p class="eyebrow"><span class="crumb">IDEKit</span><span class="crumb">Evolutions</span><span class="crumb">0003</span></p>
+  <h1><span class="proposal-number">0003</span> 代码片段画廊</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-23</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-exhibit-gallery.md</code></dd></div>
-    <div><dt>关联提案</dt><dd><a href="0001-initial-idekit-package.html">0001</a> · <a href="draft-navigation-overlay.html">分栏选择浮层</a></dd></div>
+    <div><dt>原文</dt><dd><code>0003-exhibit-gallery.md</code></dd></div>
+    <div><dt>关联提案</dt><dd><a href="0001-initial-idekit-package.html">0001</a> · <a href="0002-navigation-overlay.html">分栏选择浮层</a></dd></div>
   </dl>
 </header>
 
@@ -760,7 +760,7 @@ package struct ExhibitGalleryLayout: Sendable {
     </li>
   </ol>
   <div class="callout callout-note">
-    <p class="callout-title">检查点 C1：在一页里看完全部片段 —— 依赖：步骤 1–6</p>
+    <p class="callout-title">✅ 检查点 C1：在一页里看完全部片段 —— 依赖：步骤 1–6</p>
     <ul>
       <li>验收：要你看，在示例 App 的画廊页里各试一次：
         <ul>
@@ -771,7 +771,7 @@ package struct ExhibitGalleryLayout: Sendable {
           <li>有触控屏时，轻点标题栏与浮动标题都能选中</li>
         </ul>
       </li>
-      <li>证据：等用户看</li>
+      <li>证据：用户试用后同意收尾（2026-12-23），没有逐条记录结果</li>
     </ul>
   </div>
 </section>
@@ -782,9 +782,9 @@ package struct ExhibitGalleryLayout: Sendable {
   <ul>
     <li><code>queued-build swift test</code>（默认配置）与加 <code>--disable-default-traits</code>：都是退出码 0，三条汇总行齐全（2、265、87 个通过），零警告。</li>
     <li>示例 App 构建退出码 0。五千行的卡片停在中段时打印 <code>94 of 5000 lines laid out</code>。</li>
-    <li>截图（浅色、深色）核对过默认页、长卡片中段、浮动标题与选中环，都在审查修复之前拍的；修复之后屏幕锁着，没有重拍。</li>
+    <li>截图（浅色、深色）用最终代码核对过长卡片中段、浮动标题与选中环；默认页只在审查修复之前拍过。</li>
     <li>五千行卡片在调试构建里每次滚动平均 7 ms，最慢一次 194 ms，没有查是哪一步。</li>
-    <li>没有验证、要用户看的：触控板惯性滚动与回弹、前台窗口的深色选中环、VoiceOver 朗读、触控屏轻点（检查点 C1）。</li>
+    <li>没有自动验证的：触控板惯性滚动与回弹、前台窗口的深色选中环、VoiceOver 朗读、触控屏轻点。用户试用过示例 App（检查点 C1），没有逐条记录结果。</li>
   </ul>
 </section>
 
@@ -795,7 +795,7 @@ package struct ExhibitGalleryLayout: Sendable {
     <li><strong>长卡片的横向滚动条浮到视口底部</strong>：Xcode 有。引用片段通常只有几行，等 SourceEditor 接进来、确实有长卡片时再做。</li>
     <li><strong>重排与增删动画</strong>：等有内容会流式增加的使用场景。</li>
     <li><strong>内容自己滚动时避开浮动标题</strong>：<code>NSView.scrollToVisible(_:)</code> 经私有方法逐级传到 clip view，画廊没有公开的拦截点，目标行会被标题盖住 36 pt。指南要求内容改调画廊的方法；系统文本视图扩选时仍会遇到，等 SourceEditor 接入时再看要不要处理。</li>
-    <li><strong>VoiceOver 知道一共有多少张卡片</strong>：无障碍列表只列出已建视图的卡片，单用 VoiceOver 光标往后走可能停在最后一张已建的。要先在检查点 C1 里听过再决定。</li>
+    <li><strong>VoiceOver 知道一共有多少张卡片</strong>：无障碍列表只列出已建视图的卡片，单用 VoiceOver 光标往后走可能停在最后一张已建的。等有人用 VoiceOver 实际走过一遍再决定。</li>
     <li><strong>无障碍动作名的本地化</strong>：Expand、Collapse、Open 目前固定英文，与浮层的 VoiceOver 文案一样，有需要时一起做。</li>
     <li><strong>画布缩放控件的无障碍标签</strong>：<code>CanvasControlsView</code> 把标签设在按钮上而不是 cell 上，VoiceOver 可能读不到。实现画廊标题栏时发现，未验证，不在本提案内修。</li>
     <li><strong>拖动改变高度时钉住底边</strong>：SourceEditor 拖动折叠边界的上缘时需要，随它的接入一起做。</li>
@@ -805,7 +805,7 @@ package struct ExhibitGalleryLayout: Sendable {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>24 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>25 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -835,6 +835,7 @@ package struct ExhibitGalleryLayout: Sendable {
           <tr><td class="numeric">2026-12-22</td><td>内容没处理的命令不作用于页面</td><td>审查发现：在内容里按 Return 会打开卡片</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>不加刷新标题栏控件的接口</td><td>控件由宿主建，宿主可以自己观察模型；写进指南</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>实现完成，待用户看过后收尾</td><td>使用指南与回归契约已同批写好；没有新术语</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>Implemented</td><td>正式编号 <code>0003</code>，随实现进入 <code>main</code>；使用指南与回归契约第 8 节已随批交付，没有新术语</td></tr>
         </tbody>
       </table>
       </div>
