@@ -25,6 +25,9 @@ package final class TestWindowHost {
 
     package func host(_ view: NSView) {
         window.contentView = view
+        // With a content view that has constraints, `contentLayoutRect` is off by the window's height until
+        // the first layout.
+        window.layoutIfNeeded()
         view.frame = window.contentLayoutRect
         view.layoutSubtreeIfNeeded()
     }

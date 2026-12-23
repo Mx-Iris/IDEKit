@@ -69,6 +69,49 @@ private final class BottomBarHost {
     }
 }
 
+/// A container with two scroll views side by side, each with more content than fits.
+@MainActor
+private final class ContainerHost {
+    let windowHost = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300))
+    let splitView = EditorSplitView(frame: .zero)
+    let scrollViews: [NSScrollView]
+    let container: EditorBottomBarContainerView
+
+    init() {
+        scrollViews = (0..<2).map { _ in
+            let scrollView = NSScrollView()
+            scrollView.hasVerticalScroller = true
+            scrollView.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 1000))
+            return scrollView
+        }
+        splitView.isVertical = true
+        container = EditorBottomBarContainerView(contentView: splitView)
+        for scrollView in scrollViews {
+            splitView.addArrangedSubview(scrollView)
+        }
+        windowHost.host(container)
+        splitView.setPosition(300, ofDividerAt: 0)
+        windowHost.layout()
+    }
+
+    func scrollToEnd(_ scrollView: NSScrollView) {
+        // The document isn't flipped, so its end is at 0.
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: -10_000))
+        let constrainedBounds = scrollView.contentView.constrainBoundsRect(scrollView.contentView.bounds)
+        scrollView.contentView.scroll(to: constrainedBounds.origin)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    func documentFrame(in scrollView: NSScrollView) -> NSRect {
+        guard let documentView = scrollView.documentView else { return .null }
+        return documentView.convert(documentView.bounds, to: container)
+    }
+
+    func isHitInContent(at point: NSPoint) -> Bool {
+        container.hitTest(point)?.isDescendant(of: splitView) ?? false
+    }
+}
+
 @Suite("Editor bottom bar")
 @MainActor
 struct EditorBottomBarTests {
@@ -382,5 +425,139 @@ struct EditorBottomBarTests {
         item.text = "888"
 
         #expect(item.view.frame.width == width)
+    }
+
+    // MARK: - Container
+
+    @Test("The content fills the container, and scroll views stop with their last line above the bar")
+    func contentUnderBar() {
+        let host = ContainerHost()
+        let barHeight = host.container.bottomBar.frame.height
+        #expect(barHeight == host.container.bottomBar.intrinsicContentSize.height)
+        #expect(host.splitView.convert(host.splitView.bounds, to: host.container) == host.container.bounds)
+
+        for scrollView in host.scrollViews {
+            #expect(scrollView.convert(scrollView.bounds, to: host.container).minY == 0)
+            #expect(scrollView.contentInsets.bottom == barHeight)
+
+            host.scrollToEnd(scrollView)
+            let documentFrame = host.documentFrame(in: scrollView)
+            #expect(documentFrame.minY == barHeight)
+        }
+        host.windowHost.tearDown()
+    }
+
+    @Test("A hidden bar gives its room back, and takes it again")
+    func hiddenBar() {
+        let host = ContainerHost()
+        let container = host.container
+        let barHeight = container.bottomBar.frame.height
+
+        container.isBottomBarHidden = true
+        host.windowHost.layout()
+        #expect(container.bottomBar.isHidden)
+        #expect(container.bottomBarBackgroundView.isHidden)
+        #expect(container.backgroundCaptureView?.isHidden ?? true)
+        #expect(host.scrollViews.map(\.contentInsets.bottom) == [0, 0])
+        #expect(host.isHitInContent(at: NSPoint(x: 300, y: 10)))
+
+        container.isBottomBarHidden = false
+        host.windowHost.layout()
+        #expect(!container.bottomBar.isHidden)
+        #expect(!container.bottomBarBackgroundView.isHidden)
+        #expect(!(container.backgroundCaptureView?.isHidden ?? false))
+        #expect(host.scrollViews.map(\.contentInsets.bottom) == [barHeight, barHeight])
+        host.windowHost.tearDown()
+    }
+
+    @Test("The safe area the host adds to its own content is left alone")
+    func safeAreaOfHost() {
+        let host = ContainerHost()
+        let barHeight = host.container.bottomBar.frame.height
+
+        host.splitView.additionalSafeAreaInsets.bottom = 20
+        host.windowHost.layout()
+        #expect(host.splitView.safeAreaInsets.bottom == barHeight + 20)
+
+        host.container.isBottomBarHidden = true
+        host.windowHost.layout()
+        #expect(host.splitView.safeAreaInsets.bottom == 20)
+        #expect(host.splitView.additionalSafeAreaInsets.bottom == 20)
+        host.windowHost.tearDown()
+    }
+
+    @Test("The background is the system's edge effect where there is one, and a material otherwise")
+    func backgroundOfBar() throws {
+        let host = ContainerHost()
+        let container = host.container
+        let backgroundView = container.bottomBarBackgroundView
+        #expect(backgroundView.frame == container.bottomBar.frame)
+
+        if let captureView = container.backgroundCaptureView {
+            #expect(IDEKitModule.usesAppleInternal)
+            #expect(captureView.frame == container.bottomBar.frame)
+            #expect(
+                container.subviews
+                    == [captureView, container.contentSafeAreaView, backgroundView, container.bottomBar]
+            )
+        } else {
+            let visualEffectView = try #require(backgroundView as? NSVisualEffectView)
+            #expect(visualEffectView.material == .headerView)
+            #expect(visualEffectView.blendingMode == .withinWindow)
+            #expect(container.subviews == [container.contentSafeAreaView, backgroundView, container.bottomBar])
+        }
+        if #available(macOS 26.0, *) {
+            #expect((container.backgroundCaptureView != nil) == IDEKitModule.usesAppleInternal)
+        } else {
+            #expect(container.backgroundCaptureView == nil)
+        }
+        host.windowHost.tearDown()
+    }
+
+    @Test("A click between the items stays with the bar, and one above it goes to the content")
+    func clicksOnBar() throws {
+        let host = ContainerHost()
+        let bottomBar = host.container.bottomBar
+        let button = NSButton(title: "Debug", target: nil, action: nil)
+        button.sizeToFit()
+        bottomBar.areaContent.leadingItemGroups = [[NSControlBarItem(view: button)]]
+        host.windowHost.layout()
+
+        let barHeight = bottomBar.frame.height
+        for point in [NSPoint(x: 300, y: 10), NSPoint(x: 1, y: 1), NSPoint(x: 300, y: barHeight - 0.5)] {
+            let hitView = try #require(host.container.hitTest(point))
+            #expect(hitView.isDescendant(of: bottomBar), "at \(point)")
+        }
+        let buttonCenter = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: host.container)
+        #expect(host.container.hitTest(buttonCenter) === button)
+        #expect(host.isHitInContent(at: NSPoint(x: 100, y: barHeight + 1)))
+        host.windowHost.tearDown()
+    }
+
+    @Test("The pointer over the bar is an arrow, not the I-beam of the text below")
+    func pointerOverBar() throws {
+        let container = EditorBottomBarContainerView(contentView: NSView())
+        let interaction = try #require(container.bottomBar.interactions.first as? NSCursorInteraction)
+        #expect(interaction.cursor == .arrow)
+        #expect(interaction.isEnabled)
+    }
+
+    @Test("Beside a sidebar the items keep to the safe area, and the background doesn't")
+    func barUnderSidebar() {
+        let host = ContainerHost()
+        let container = host.container
+        let item = makeItem()
+        container.bottomBar.areaContent.leadingItemGroups = [[item]]
+
+        container.additionalSafeAreaInsets.left = 200
+        host.windowHost.layout()
+
+        let bottomBar = container.bottomBar
+        #expect(bottomBar.controlBar.frame.minX == 200)
+        #expect(bottomBar.controlBar.frame.maxX == container.bounds.maxX)
+        #expect(item.view.convert(item.view.bounds, to: container).minX >= 208)
+        #expect(bottomBar.borderView.frame.width == container.bounds.width)
+        #expect(container.bottomBarBackgroundView.frame.width == container.bounds.width)
+        host.windowHost.tearDown()
     }
 }

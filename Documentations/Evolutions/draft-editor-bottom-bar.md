@@ -89,6 +89,7 @@
 | `Sources/IDEKit/BottomBar/EditorStatusTextItem.swift` · `EditorStatusTextItem` | 新增 | 文字条目的样式、空时隐藏、不截断 | 最常见的条目，样式要一致 | 2 |
 | `Sources/IDEKit/BottomBar/EditorBottomBarContainerView.swift` · `EditorBottomBarContainerView` | 新增 | 铺满内容、底部安全区、背景、隐藏 | 三处容易搭错的地方收在一起 | 3 |
 | `Tests/IDEKitTests/EditorBottomBarTests.swift` | 新增 | 合并次序、切换、文字条目、安全区、点击 | 行为 | 1–3 |
+| `Tests/TestingSupport/TestWindowHost.swift` | 修改 | 先让窗口布局一次，再按 `contentLayoutRect` 放内容视图 | 内容视图带约束时，第一次布局之前这个值差一个窗口高 | 3 |
 | `Examples/IDEKitExample/IDEKitExample/Demos/EditorBottomBarDemoViewController.swift` | 新增 | 两个文本分栏加一条底栏 | 演示与验收 | 4 |
 | `Examples/IDEKitExample/IDEKitExample/Catalog/DemoCatalog.swift` | 修改 | 登记这一页 | 示例入口 | 4 |
 | `Documentations/Guides/EditorBottomBar.md` | 新增 | 怎么接、焦点切换、Xcode 的文字写法、契约 | 宿主怎么用 | 5 |
@@ -103,7 +104,8 @@
 IDEKit
 + BottomBar/
 +   EditorBottomBarContainerView : LayerBackedView   public, wraps the editor area
-+     ├─ contentView                                 host's split view of panes, fills the container
++     ├─ contentSafeAreaView : NSView                adds the bar's height to the bottom safe area
++     │    └─ contentView                            host's split view of panes, fills the container
 +     └─ EditorBottomBar : LayerBackedView           public
 +          ├─ areaContent   : EditorBottomBarContent    host's fixed items
 +          ├─ editorContent : EditorBottomBarContent?   the focused pane's items
@@ -152,7 +154,8 @@ caret moves (editor)
 ```text
 + EditorBottomBarContainerView : LayerBackedView
 +   captureView                              AppleInternal and macOS 26: behind the content, bar's strip
-    contentView                              host's; bottom safe area grows by the bar's height
++   contentSafeAreaView : NSView             fills the container; its bottom safe area is the bar's height
+      contentView                            host's
 +   background                               ScrollPocketView(edge: .bottom) or NSVisualEffectView (.headerView)
 +   EditorBottomBar : LayerBackedView        accessibility: group "Editor Bottom Bar"
 +     borderView                             1 pt, separatorColor
@@ -204,10 +207,14 @@ public final class EditorBottomBarContainerView: LayerBackedView {
 
 /// A line of text in a bar, such as the position of the caret.
 ///
-/// It is hidden while it is empty, and whenever there is no room for all of it.
+/// It is hidden while it is empty. Among the bar's trailing items it is hidden as well when there is no
+/// room for all of it. A bar never hides its leading items of a fixed width.
 public final class EditorStatusTextItem: NSControlBarItem {
     public init(text: String = "")
     public var text: String
+
+    /// What is set here holds for every later text.
+    public override var isHidden: Bool
 }
 ```
 
@@ -244,12 +251,14 @@ container.bottomBar.editorContent = paneController(for: editorArea.focusedPaneId
 - 视图是单行标签：11 号 medium、`monospacedDigitSystemFont`、`secondaryLabelColor`；item 两侧边距各 6。
 - 宽度方式用「固定」，改 `text` 时标签自己 `sizeToFit()`，栏看到它的大小变了会重排。不用「贴合内容」：那种方式放不下时会压窄，数字被截掉一半反而误导人。
 - `text` 为空时设 `isHidden`，旁边的分隔线随之消失。
+- 宿主自己设的 `isHidden` 单独记着，与「文字为空」取或：用户关掉了行列号，光标再动也不会把它带回来。
+- 放在前侧时不会因为放不下而隐藏，`NSControlBar` 对前侧固定宽度的条目一律如此；文字条目因此应该放后侧。
 
 ### 容器
 
-- 从后到前：`captureView`（有的话）、`contentView`、背景、栏。`captureView`、背景与栏都框在底部那一条。
-- `contentView.additionalSafeAreaInsets.bottom` 设成栏的总高，隐藏时设 0。高度在一个系统上是固定的，不需要跟踪栏的大小变化。
-- 栏自己接住点击；另设一块箭头的指针区域。底下的文本视图会不会在栏上仍显示文本光标，是推测，步骤 3 里实测。
+- 从后到前：`captureView`（有的话）、`contentSafeAreaView`、背景、栏。`captureView`、背景与栏都框在底部那一条。
+- `contentView` 外面包一层 `contentSafeAreaView`，栏的总高设在这一层的 `additionalSafeAreaInsets.bottom`，隐藏时设 0。直接设在 `contentView` 上会盖掉宿主自己设的值。高度在一个系统上是固定的，不需要跟踪栏的大小变化。
+- 栏盖在内容上面，点击自然落在它身上；指针用 AppKitPlus 的 `NSCursorInteraction` 固定成箭头。
 
 ## 影响
 
@@ -281,16 +290,17 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 栏销毁后内容不留着它
    - 验收：`queued-build swift test --filter EditorBottomBarTests` 两种 trait 配置各跑一次 → 退出码 0，有汇总行（只有单元测试）
    - 证据：默认配置与 `--disable-default-traits` 都是退出码 0，`Test run with 9 tests in 1 suite passed`，零警告；合并条目的函数留空时 9 个里有 21 处失败。升级前后比过 0.30.0 与 0.31.0 的头文件，没有与本仓库类型重名的成员
-2. **文字条目** —— `EditorStatusTextItem.swift`
+2. ✅ **文字条目** —— `EditorStatusTextItem.swift`
    - 依赖：步骤 1
    - 行为：
      - 文字变长、变短后，旁边的条目跟着移动，分组没有重设
      - 文字为空时连同分隔线一起消失，再有文字时回来
      - 放不下时整个隐藏，不截断
      - 数字等宽：`111` 与 `888` 一样宽
+     - 宿主藏起来的条目，文字怎么变都不回来
    - 验收：同一条命令 → 退出码 0（只有单元测试）
-   - 证据：（实现时填）
-3. **容器** —— `EditorBottomBarContainerView.swift`
+   - 证据：两种配置都是退出码 0，`Test run with 15 tests in 1 suite passed`，零警告；换成不跟随文字的实现时 5 个测试失败
+3. ✅ **容器** —— `EditorBottomBarContainerView.swift`
    - 依赖：步骤 1
    - 行为：
      - 内容铺满容器；并排的两个滚动视图底部都多缩一个栏高，滚到底时最后一行在栏的上边
@@ -298,8 +308,9 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 两种 trait 配置各用自己的背景；背景不接点击
      - 点栏的空白处，底下的视图收不到
      - 侧边栏盖住一部分时，条目从安全区里开始排，背景铺满
+     - 宿主设在自己内容上的安全区不被改动
    - 验收：同一条命令 → 退出码 0；指针形状与背景效果放到步骤 4 的示例里看
-   - 证据：（实现时填）
+   - 证据：两种配置跑全部测试都是退出码 0，三条汇总行 2、290、87 个通过，零警告；去掉安全区与隐藏的实现时 7 个测试失败
 4. **示例页** —— `EditorBottomBarDemoViewController.swift`、`DemoCatalog.swift`、`AGENTS.md`
    - 依赖：步骤 2、3
    - 行为：两个文本分栏，点哪个哪个有焦点，行列号跟着光标走；`-IDEKitExampleDemo editorBottomBar`，状态 `trailingPane`（焦点在右边）、`narrow`（窗口收窄）、`scrolledToEnd`（两边滚到底）
@@ -343,3 +354,6 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 | 2026-12-22 | 贴着窗口底角时两侧留 16，不照 Xcode 的 8 | 用户选择：用 AppKit 公开接口给的圆角留白，按钮不会挤进圆角，也不必给控制条加开关 |
 | 2026-12-23 | 状态改为 In Progress，在当前会话里实现 | AppKitPlus 0.31.0 已发布；步骤少，用户选择不交给 subagent |
 | 2026-12-23 | 从本地 `main` 切分支，并先合进 `origin/main` | 上游新加了「仓库会公开」与「`IDEKitCore` 要能在各平台编译」两条约束，底栏照新约束写 |
+| 2026-12-23 | 栏高设在内容外面的一层上，不设在 `contentView` 上 | 宿主可能也给自己的内容设了 `additionalSafeAreaInsets`，直接赋值会盖掉它 |
+| 2026-12-23 | 文字条目记住宿主设的 `isHidden` | 否则关掉行列号之后，光标一动它又出现 |
+| 2026-12-23 | 指针用 `NSCursorInteraction`，不自己加跟踪区域 | AppKitPlus 已有，栏里的输入框还能保留自己的光标 |
