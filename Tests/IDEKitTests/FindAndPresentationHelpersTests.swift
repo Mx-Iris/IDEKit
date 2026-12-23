@@ -102,7 +102,8 @@ struct FindAndPresentationHelpersTests {
         for title in ["NSView", "NSWindow"] {
             let menuItem = try #require(openMenu.items.first { $0.title == title })
             let target = try #require(menuItem.target as? NSObject)
-            target.perform(try #require(menuItem.action), with: menuItem)
+            let action = try #require(menuItem.action)
+            target.perform(action, with: menuItem)
         }
 
         #expect(selectedPayloads == ["NSView", "NSWindow"])
