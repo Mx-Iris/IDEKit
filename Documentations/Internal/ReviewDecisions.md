@@ -49,3 +49,10 @@
 | R3-5 | `Sources/IDEKit/Containers/NavigatorTabViewController.swift` | `setTabItems(_:initialIndex:)` 传入越界 `initialIndex` 时跳过 `selectTab`，使 `tabView` 与 `segmentedControl` 选中态失同步 | 已修（未复审） | 越界 `initialIndex` 回退至 `fallbackIndex` 保证两者同步；回归测试：`navigatorTabViewControllerInitialSelectionTooltipsAndAutosave` | 2026-12-22 |
 | R3-6 | `Sources/IDEKit/Toolbar/TitleActivityIndicatorView.swift` | `playRetraction` 按值捕获发起时的 `isDeterminate`，0.15 s 回缩期内切不确定态仍触发 `rollBack()` | 已修（未复审） | 延迟回调改为读取当前 `self.fractionCompleted`，仅仍为确定进度 `< 1` 时触发 `rollBack()`；回归测试：`titleActivityIndicatorRollbackDoesNotLockUp` | 2026-12-22 |
 | R3-7 | `Tests/IDEKitCoreTests/EditorAreaStateMachineTests.swift` | `closeTab` 注释与实现相反且未覆盖单标签窗格分支 | 已修（未复审） | 修正注释并补测唯一窗格唯一标签返回 `false`、多窗格单标签联动关闭该窗格两条分支 | 2026-12-22 |
+
+## 2026-12-23 — 宿主应用接入 `0.1.1` 时的独立审查
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| H1-1 | `Sources/IDEKit/Adapters/NavigatorTextFilterFieldAdapter.swift` | `controlTextDidChange(_:)`（R3-1 加的）每次按键读 `encodedState`，使过滤框失去 0.2 秒的键入停顿，每个字符都上报一次过滤 | 已修 | 删掉这个方法；R3-1 守住的行为由菜单动作时的比较保证。回归测试：`navigatorTextFilterFieldAdapterReportsTypingAfterAPause`（修前红、修后绿）、`navigatorTextFilterFieldAdapterTypingSiblingKeepsClearedRecents` | 2026-12-23 |
+| H1-2 | `Sources/IDEKit/Adapters/FindQueryFieldMenuAdapter.swift` | 最近查询的菜单项只带下标，菜单开着时 `recentQueries` 变了，选中的是新列表同一下标的那条 | 已修 | 菜单项改为携带查询本身。回归测试：`findQueryFieldMenuAdapterChoosesTheShownQuery`（修前红、修后绿） | 2026-12-23 |
