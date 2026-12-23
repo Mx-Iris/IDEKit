@@ -584,8 +584,8 @@ public final class EditorStatusTextItem: NSControlBarItem {
       <ul>
         <li>依赖：步骤 2、3</li>
         <li>行为：两个文本分栏，点哪个哪个有焦点，行列号跟着光标走；页顶的滑块改编辑区的宽度，复选框收起整条栏；<code>-IDEKitExampleDemo editorBottomBar</code>，状态 <code>trailingPane</code>（焦点在右边）、<code>narrow</code>（编辑区收到最窄）、<code>scrolledToEnd</code>（两边滚到底）</li>
-        <li>验收：三个状态在浅色、深色下各截一张图 → 与「界面原型图」一致；<code>scrolledToEnd</code> 里两边最后一行都完整露在栏上面，栏底下隐约有内容</li>
-        <li>证据：示例编译退出码 0、零警告；四个状态在测试进程里渲染成图并量过位置，与原型图一致，<code>narrow</code> 里只少了行列号。真实窗口的截图没做成（屏幕锁着），要你看：浅色、深色下栏的背景</li>
+        <li>验收：三个状态在浅色、深色下各截一张图 → 与「界面原型图」一致；<code>scrolledToEnd</code> 里两边最后一行都完整露在栏上面；没滚到底的状态里，栏底下隐约有内容</li>
+        <li>证据：示例编译退出码 0、零警告；四个状态在测试进程里渲染成图并量过位置，与原型图一致，<code>narrow</code> 里只少了行列号。默认页与三个状态在浅色、深色下各截了一张真实窗口（窗口在后台），与原型图一致：滚到底时两边末行都完整露在栏上面；没滚到底时，栏底下透出模糊的文字</li>
       </ul>
     </li>
     <li>✅ <strong>文档</strong> —— 使用指南、回归契约、索引
