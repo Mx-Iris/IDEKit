@@ -141,3 +141,12 @@
 | EB-R2-4 | `Sources/IDEKit/BottomBar/EditorBottomBar.swift` | 条目在两份内容的同一侧之间分两步挪动，中间会被列两次 | **不修** | 第二步之后结果正确，发布版不报错；指南写明先去掉再加入 | 2026-12-23 |
 | EB-R2-5 | 同上 | 「`areaContent` 不能当 `editorContent`」没有测试 | 已修 | `areaContentAsEditorContent`（退出测试），去掉检查后变红 | 2026-12-23 |
 | EB-R2-6 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 改动地图漏列两个文件 | 已修 | 补齐 | 2026-12-23 |
+
+## 2026-12-23 — `draft-editor-bottom-bar` 第 3 轮（终轮）独立审查
+
+> 注：本轮为最后一轮，以下修复带回归测试并在双构型下全量通过，但没有再审过。
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| EB-R3-1 | `Sources/IDEKit/BottomBar/EditorStatusTextItem.swift` | 只含换行符的文字显示为空，条目却不隐藏 | 已修 | 改按标签实际显示的文字判断；`textWithLineBreaks` | 2026-12-23 |
+| EB-R3-2 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 第 2、3 步的证据早于审查后补的测试 | 已修 | 注明以「实测结果」为准 | 2026-12-23 |

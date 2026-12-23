@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [`draft-navigation-overlay`](draft-navigation-overlay.md)、[`draft-exhibit-gallery`](draft-exhibit-gallery.md)（同一批从 Xcode 移植的组件；示例 App 由前者建立）
 - **实现分支 / PR**: `feature/editor-bottom-bar`
-- **配套文档**: 待定 —— 落地时登记 `Guides/EditorBottomBar.md`
+- **配套文档**: [`Guides/EditorBottomBar.md`](../Guides/EditorBottomBar.md)、[`Internal/AppKitRegressionContracts.md`](../Internal/AppKitRegressionContracts.md) 第 9 节
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -305,9 +305,9 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 放不下时整个隐藏，不截断
      - 数字等宽：`111` 与 `888` 一样宽
      - 宿主藏起来的条目，文字怎么变都不回来
-     - 文字里有换行符时仍是一行高
+     - 文字里有换行符时仍是一行高；只有换行符时算空
    - 验收：同一条命令 → 退出码 0（只有单元测试）
-   - 证据：两种配置都是退出码 0，`Test run with 15 tests in 1 suite passed`，零警告；换成不跟随文字的实现时 5 个测试失败
+   - 证据：两种配置都是退出码 0，`Test run with 15 tests in 1 suite passed`，零警告；换成不跟随文字的实现时 5 个测试失败。审查后补的测试见「实测结果」
 3. ✅ **容器** —— `EditorBottomBarContainerView.swift`
    - 依赖：步骤 1
    - 行为：
@@ -320,12 +320,12 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 容器自己有底部安全区时，栏停在它上面，最后一行仍在栏上边
      - 容器比栏还矮时，栏不会从上边伸出去
    - 验收：同一条命令 → 退出码 0；指针形状与背景效果放到步骤 4 的示例里看
-   - 证据：两种配置跑全部测试都是退出码 0，三条汇总行 2、290、87 个通过，零警告；去掉安全区、隐藏、背景位置与指针的实现时 6 个测试失败
+   - 证据：两种配置跑全部测试都是退出码 0，三条汇总行 2、290、87 个通过，零警告；去掉安全区、隐藏、背景位置与指针的实现时 6 个测试失败。审查后补的测试见「实测结果」
 4. ✅ **示例页** —— `EditorBottomBarDemoViewController.swift`、`DemoCatalog.swift`、`AGENTS.md`
    - 依赖：步骤 2、3
    - 行为：两个文本分栏，点哪个哪个有焦点，行列号跟着光标走；页顶的滑块改编辑区的宽度，复选框收起整条栏；`-IDEKitExampleDemo editorBottomBar`，状态 `trailingPane`（焦点在右边）、`narrow`（编辑区收到最窄）、`scrolledToEnd`（两边滚到底）
    - 验收：三个状态在浅色、深色下各截一张图 → 与「界面原型图」一致；`scrolledToEnd` 里两边最后一行都完整露在栏上面，栏底下隐约有内容
-   - 证据：（实现时填）
+   - 证据：示例编译退出码 0、零警告；四个状态在测试进程里渲染成图并量过位置，与原型图一致，`narrow` 里只少了行列号。真实窗口的截图没做成（屏幕锁着），要你看：浅色、深色下栏的背景
 5. ✅ **文档** —— 使用指南、回归契约、索引
    - 依赖：步骤 4
    - 行为：指南里的例子能编译；契约写明内容对象只能在一条栏里、文字条目为什么不用贴合内容、`captureView` 为什么在内容后面
@@ -338,7 +338,7 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
      - 用页顶的 Width 滑块慢慢收窄再拉宽，行列号先整个消失，再完整回来
      - 指针移到栏上变成箭头，点空白处光标不动
      - 快速滚动时栏底下的模糊效果不闪
-   - 证据：（实现时填）
+   - 证据：等你在示例页里看过后填
 
 ## 实测结果
 
@@ -375,3 +375,4 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 | 2026-12-23 | 文字条目记住宿主设的 `isHidden` | 否则关掉行列号之后，光标一动它又出现 |
 | 2026-12-23 | 指针用 `NSCursorInteraction`，不自己加跟踪区域 | AppKitPlus 已有，栏里的输入框还能保留自己的光标 |
 | 2026-12-23 | 示例页用滑块改编辑区的宽度，不靠窗口 | 示例窗口有最小宽度，收到最窄时栏上仍放得下行列号 |
+| 2026-12-23 | 实现完成，待用户看过后收尾 | 五步都做完，独立审查三轮；配套指南已写，没有新术语 |
