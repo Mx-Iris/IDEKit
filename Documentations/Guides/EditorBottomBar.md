@@ -47,7 +47,8 @@ container.bottomBar.editorContent = focusedPaneController.bottomBarContent
 
 - 只改文字不用动分组，栏会自己重排。条目有增减时才改 `leadingItemGroups`、`trailingItemGroups`；没显示着的那份也可以随时改，换上它时就是最新的。
 - 没有分栏有焦点条目时设成 `nil`，只剩固定条目。
-- 一份内容同时只在一条栏里：交给另一条栏，原来那条的 `editorContent` 就变成 `nil`。`areaContent` 是栏自己的，不能拿去当 `editorContent`。
+- 一份内容同时只在一条栏里：交给另一条栏，原来那条的 `editorContent` 就变成 `nil`。`areaContent` 是栏自己的，拿去当 `editorContent` 会直接终止。
+- 条目要在 `areaContent` 与 `editorContent` 之间挪动时，先从原来那份去掉，再加进另一份：同一侧把一个条目列两次是使用错误。
 
 ## 4. 文字条目
 
@@ -61,7 +62,8 @@ container.bottomBar.editorContent = focusedPaneController.bottomBarContent
 | 选中了几段 | `2 selected ranges` |
 
 - 文字为空时条目连同旁边的分隔线一起消失。
-- 用户可以关掉的条目，设它的 `isHidden`；之后文字再变也不会把它带回来。
+- 用户可以关掉的条目，设它的 `isHidden`；之后文字再变也不会把它带回来。文字为空时它读到的也是 `true`，所以用户的选择要记在自己的设置里，不要拿读到的值取反。
+- 文字只有一行，换行符不会把条目撑高。
 - 放在后侧：放不下时整个隐藏，不会截掉半截数字。前侧固定宽度的条目从不隐藏，太窄时会被切掉。
 
 ## 5. 放不下的时候

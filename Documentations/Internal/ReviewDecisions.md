@@ -130,3 +130,14 @@
 | EB-R1-6 | `EditorBottomBar.swift`、`Guides/EditorBottomBar.md` | 「前侧不隐藏」只对固定宽度的条目成立 | 已修 | 注释与指南第 5 节写明贴合内容、占满宽度的条目不分前后侧都会让位 | 2026-12-23 |
 | EB-R1-7 | `Sources/IDEKit/BottomBar/EditorBottomBarContainerView.swift` | 容器自己有底部安全区时，栏被盖住，内容却让出两份高度 | 已修 | 栏的底边改钉在安全区上；`safeAreaOfContainer` | 2026-12-23 |
 | EB-R1-8 | `Examples/IDEKitExample/IDEKitExample/Demos/EditorBottomBarDemoViewController.swift` | 连同行尾换行选中一整行，显示「2 lines」 | 已修 | 不数末尾的空行；Xcode 对同一选区显示什么没有查，注释不再说「与 Xcode 相同」 | 2026-12-23 |
+
+## 2026-12-23 — `draft-editor-bottom-bar` 第 2 轮独立审查
+
+| 编号 | 位置 | 发现摘要 | 裁决 | 理由 / 修复与回归测试 | 日期 |
+|------|------|----------|------|------------------------|------|
+| EB-R2-1 | `Sources/IDEKit/BottomBar/EditorStatusTextItem.swift` | 文字带换行符时条目长到几行高，被栏裁掉 | 已修 | 实测 `usesSingleLineMode` 不管换行，改为换成空格（`String.onOneLine`）；`textWithLineBreaks`。同类的画廊标题栏一并修，`lineBreaks`；工具栏标题与弹出列表记进提案后续项 | 2026-12-23 |
+| EB-R2-2 | `Sources/IDEKit/BottomBar/EditorBottomBarContainerView.swift` | 容器比栏还矮时，栏从上边伸出去 | 已修 | 容器设 `clipsToBounds`；`containerLowerThanBar` | 2026-12-23 |
+| EB-R2-3 | `Sources/IDEKit/BottomBar/EditorStatusTextItem.swift` | `isHidden` 读到的含「文字为空」，写入的只是宿主那一份，取反会丢掉用户的选择 | **不修** | 控制条靠读它决定要不要排这个条目，读值必须含「文字为空」；注释与指南写明用户的选择要记在宿主自己那里 | 2026-12-23 |
+| EB-R2-4 | `Sources/IDEKit/BottomBar/EditorBottomBar.swift` | 条目在两份内容的同一侧之间分两步挪动，中间会被列两次 | **不修** | 第二步之后结果正确，发布版不报错；指南写明先去掉再加入 | 2026-12-23 |
+| EB-R2-5 | 同上 | 「`areaContent` 不能当 `editorContent`」没有测试 | 已修 | `areaContentAsEditorContent`（退出测试），去掉检查后变红 | 2026-12-23 |
+| EB-R2-6 | `Documentations/Evolutions/draft-editor-bottom-bar.md` | 改动地图漏列两个文件 | 已修 | 补齐 | 2026-12-23 |

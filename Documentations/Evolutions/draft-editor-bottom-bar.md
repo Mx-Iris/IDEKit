@@ -89,11 +89,15 @@
 | `Sources/IDEKit/BottomBar/EditorStatusTextItem.swift` · `EditorStatusTextItem` | 新增 | 文字条目的样式、空时隐藏、不截断 | 最常见的条目，样式要一致 | 2 |
 | `Sources/IDEKit/BottomBar/EditorBottomBarContainerView.swift` · `EditorBottomBarContainerView` | 新增 | 铺满内容、底部安全区、背景、隐藏 | 三处容易搭错的地方收在一起 | 3 |
 | `Tests/IDEKitTests/EditorBottomBarTests.swift` | 新增 | 合并次序、切换、文字条目、安全区、点击 | 行为 | 1–3 |
+| `Sources/IDEKit/Presentation/String+OneLine.swift` | 新增 | 把文字里的换行换成空格 | 单行标签每有一个换行就高一行，`usesSingleLineMode` 也不管 | 2 |
+| `Sources/IDEKit/Gallery/ExhibitHeaderView.swift`、`Tests/IDEKitTests/ExhibitGalleryTests.swift` | 修改 | 画廊的标题与副标题也用它 | 同样的问题 | 2 |
+| `Tests/IDEKitTests/FindAndPresentationHelpersTests.swift` | 修改 | 拆开一处嵌套的 `#require` | 合进上游后多出一条编译警告 | 1 |
 | `Tests/TestingSupport/TestWindowHost.swift` | 修改 | 先让窗口布局一次，再按 `contentLayoutRect` 放内容视图 | 内容视图带约束时，第一次布局之前这个值差一个窗口高 | 3 |
 | `Examples/IDEKitExample/IDEKitExample/Demos/EditorBottomBarDemoViewController.swift` | 新增 | 两个文本分栏加一条底栏，带改宽度的滑块和收起的开关 | 演示与验收 | 4 |
 | `Examples/IDEKitExample/IDEKitExample/Catalog/DemoCatalog.swift` | 修改 | 登记这一页 | 示例入口 | 4 |
 | `Documentations/Guides/EditorBottomBar.md` | 新增 | 怎么接、焦点切换、Xcode 的文字写法、契约 | 宿主怎么用 | 5 |
 | `Documentations/Internal/AppKitRegressionContracts.md` | 修改 | 加「编辑器底栏」一节 | 看着能简化、其实不能 | 5 |
+| `Documentations/Internal/ReviewDecisions.md` | 修改 | 登记几轮审查的裁决 | 下次审查先对照 | 5 |
 | `Documentations/README.md`、`Documentations/Evolutions/README.md`、`README.md`、`AGENTS.md` | 修改 | 登记指南与提案、能力清单、目录说明、示例的启动参数 | 索引 | 4、5 |
 
 ## 架构图
@@ -287,9 +291,10 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 改正在显示的内容，栏跟着变；改没显示的内容，栏不变，换上它时是最新的
      - `editorContent` 设成 `nil` 后只剩固定条目
      - 一份内容交给另一条栏后，原来那条不再显示它
-     - 栏变窄时分栏的后侧条目先隐藏，固定的后侧条目后隐藏，前侧不隐藏
+     - 栏变窄时分栏的后侧条目先隐藏，固定的后侧条目后隐藏，前侧固定宽度的不隐藏
      - 栏销毁后内容不留着它
      - 栏是一个有名字的组
+     - 某条栏的 `areaContent` 拿去当 `editorContent` 会直接终止
    - 验收：`queued-build swift test --filter EditorBottomBarTests` 两种 trait 配置各跑一次 → 退出码 0，有汇总行（只有单元测试）
    - 证据：默认配置与 `--disable-default-traits` 都是退出码 0，`Test run with 9 tests in 1 suite passed`，零警告；合并条目的函数留空时 9 个里有 21 处失败。升级前后比过 0.30.0 与 0.31.0 的头文件，没有与本仓库类型重名的成员
 2. ✅ **文字条目** —— `EditorStatusTextItem.swift`
@@ -300,6 +305,7 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 放不下时整个隐藏，不截断
      - 数字等宽：`111` 与 `888` 一样宽
      - 宿主藏起来的条目，文字怎么变都不回来
+     - 文字里有换行符时仍是一行高
    - 验收：同一条命令 → 退出码 0（只有单元测试）
    - 证据：两种配置都是退出码 0，`Test run with 15 tests in 1 suite passed`，零警告；换成不跟随文字的实现时 5 个测试失败
 3. ✅ **容器** —— `EditorBottomBarContainerView.swift`
@@ -312,6 +318,7 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 侧边栏盖住一部分时，条目从安全区里开始排，背景铺满
      - 宿主设在自己内容上的安全区不被改动
      - 容器自己有底部安全区时，栏停在它上面，最后一行仍在栏上边
+     - 容器比栏还矮时，栏不会从上边伸出去
    - 验收：同一条命令 → 退出码 0；指针形状与背景效果放到步骤 4 的示例里看
    - 证据：两种配置跑全部测试都是退出码 0，三条汇总行 2、290、87 个通过，零警告；去掉安全区、隐藏、背景位置与指针的实现时 6 个测试失败
 4. ✅ **示例页** —— `EditorBottomBarDemoViewController.swift`、`DemoCatalog.swift`、`AGENTS.md`
@@ -323,7 +330,7 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
    - 依赖：步骤 4
    - 行为：指南里的例子能编译；契约写明内容对象只能在一条栏里、文字条目为什么不用贴合内容、`captureView` 为什么在内容后面
    - 验收：`queued-build swift test` 两种 trait 配置各跑一次 → 退出码 0、零警告、汇总行齐全
-   - 证据：两种配置都是退出码 0、零警告，三条汇总行 2、292、87 个通过；指南里的例子放进测试目标编译过
+   - 证据：两种配置都是退出码 0、零警告，三条汇总行 2、296、87 个通过；指南里的例子放进测试目标编译过
 
 C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
    - 验收：要你看，在示例页里试：
@@ -337,7 +344,7 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 
 在 macOS 27.2、Xcode 27.2 上：
 
-- `swift test` 与 `swift test --disable-default-traits`：都是退出码 0、零警告，三条汇总行 2、292、87 个通过，其中底栏 24 个。
+- `swift test` 与 `swift test --disable-default-traits`：都是退出码 0、零警告，三条汇总行 2、296、87 个通过，其中底栏 27 个。
 - 示例 App 编译退出码 0、零警告。
 - `IDEKitCore` 按 iOS 编译退出码 0（合进上游的新平台要求之后）。
 - 示例页的布局在测试进程里量过：栏高 37（36 加 1 点上边线）；两个文本视图滚到底时，末行正好停在栏的上边；光标跳到文末时停在栏上方 6 点，不会躲到栏底下。
@@ -347,6 +354,7 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 
 - **拖空白处移动分栏**：等有宿主在编辑区下面放了调试区再做。
 - **显示与隐藏的动画**：等有宿主需要频繁收起底栏再说。
+- **工具栏标题与弹出列表里的换行**：`TitleToolbarItem`、`PopoverMenuItemCellView` 的标签也没有处理换行符，标题里真有换行时会长高。它们的布局有各自的契约，没有跟着这次一起改，也没有复现过。
 
 ## 决策日志
 

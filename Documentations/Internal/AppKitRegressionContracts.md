@@ -118,4 +118,5 @@
 - **栏高设在 `contentSafeAreaView` 上，不设在宿主的 `contentView` 上**：后者会盖掉宿主自己设的 `additionalSafeAreaInsets`。（`safeAreaOfHost`）
 - **`captureView` 必须在内容后面、与栏同一位置**（`EditorBottomBarContainerView`）：边缘效果那层近乎不透明的底色是从它截的。不放进视图层级，或放到内容前面，栏的背景就没有底色。（`backgroundOfBar`）
 - **背景按 `captureView` 有没有来选，不按系统版本**：系统里没有 `NSScrollPocket` 时，`ScrollPocketView` 是一个空视图，栏会变成透明的。（`backgroundOfBar`）
+- **容器要裁掉自己以外的部分**（`clipsToBounds`）：栏只钉左右和底边，编辑区被拖得比栏还矮时，它会从上边伸出去，盖住上面的邻居。（`containerLowerThanBar`）
 - **栏上要有自己的指针**（`NSCursorInteraction`）：文本视图的跟踪区域不知道自己被盖住了，不设的话指针在栏上可能仍是文本光标。测试只查它在不在，效果要用鼠标试。（`pointerOverBar`）
