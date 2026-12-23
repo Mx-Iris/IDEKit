@@ -86,6 +86,29 @@ struct FindAndPresentationHelpersTests {
     }
 
     @MainActor
+    @Test("A FindQueryFieldMenuAdapter menu chooses the query it shows, though the recents changed while it was open")
+    func findQueryFieldMenuAdapterChoosesTheShownQuery() throws {
+        func recentQuery(_ text: String) -> FindRecentQueryItem<String> {
+            FindRecentQueryItem(payload: text, title: text, findPatternComponents: NSFindPatternComponents(string: text))
+        }
+        let searchField = NSFindPatternSearchField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        let adapter = FindQueryFieldMenuAdapter<String>(queryField: searchField)
+        adapter.recentQueries = [recentQuery("NSView"), recentQuery("NSWindow")]
+        var selectedPayloads: [String] = []
+        adapter.onSelectRecentQuery = { selectedPayloads.append($0) }
+        let openMenu = adapter.makeMenu()
+
+        adapter.recentQueries = [recentQuery("CALayer")]
+        for title in ["NSView", "NSWindow"] {
+            let menuItem = try #require(openMenu.items.first { $0.title == title })
+            let target = try #require(menuItem.target as? NSObject)
+            target.perform(try #require(menuItem.action), with: menuItem)
+        }
+
+        #expect(selectedPayloads == ["NSView", "NSWindow"])
+    }
+
+    @MainActor
     @Test("RowTextStyle renders list, openQuicklyResult, and findResult attributed strings accurately")
     func rowTextStyleRendering() throws {
         let rowText = RowText("NSView", role: .secondary, fontSize: 13)

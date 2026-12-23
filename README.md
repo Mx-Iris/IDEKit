@@ -1,6 +1,6 @@
 # IDEKit
 
-A zero-RxSwift desktop IDE shell framework for macOS (`Swift 6`, `macOS 14+`), split into two library products:
+A zero-RxSwift desktop IDE shell framework for macOS (`Swift 6`, `macOS 14+`), split into two library products. `IDEKitCore` also builds for iOS 17, Mac Catalyst 17, tvOS 17 and visionOS 1:
 
 - **`IDEKitCore`** — Pure Swift, zero-third-party-dependency, AppKit-free state machines and algorithms:
   - Multi-pane, multi-tab editor state machine (`EditorArea<Entry>`, `EditorPane`, `DocumentTab`, `NavigationHistory`, `EditorLayout`, `EditorPaneTarget`, `TabBarSnapshot`, `EditorPaneBarMetrics`, `EditorTabStripMetrics`)
@@ -24,7 +24,7 @@ Add `IDEKit` to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Mx-Iris/IDEKit", from: "0.1.0"),
+    .package(url: "https://github.com/Mx-Iris/IDEKit", from: "0.1.2"),
 ]
 ```
 

@@ -276,6 +276,80 @@ struct CoreAdaptersTests {
         _ = secondAdapter
     }
 
+    /// Types `text` at the end of the field editor one character at a time, as a keyboard does.
+    @MainActor
+    private func type(_ text: String, into fieldEditor: NSTextView) {
+        for character in text {
+            let endOfText = NSRange(location: (fieldEditor.string as NSString).length, length: 0)
+            fieldEditor.selectedRange = endOfText
+            fieldEditor.insertText(String(character), replacementRange: endOfText)
+        }
+    }
+
+    // NSFilterTokenField reports typed text once typing has paused for 0.2 seconds, and hosts that filter a long list
+    // on every report rely on it. Reading the field's whole value while it is edited reports the text at once.
+    @MainActor
+    @Test("NavigatorTextFilterFieldAdapter reports typed text once, after a pause, not at every key")
+    func navigatorTextFilterFieldAdapterReportsTypingAfterAPause() async throws {
+        let filterField = NSFilterTokenField(frame: NSRect(x: 0, y: 0, width: 240, height: 22))
+        let adapter = NavigatorTextFilterFieldAdapter(
+            filterField: filterField,
+            recentFiltersGroupIdentifier: "typing",
+            stateStore: InMemoryFilterFieldStateStore()
+        )
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 320, height: 32))
+        defer { host.tearDown() }
+        host.host(filterField)
+        var reportedTexts: [String] = []
+        adapter.onFilterChange = { reportedTexts.append($0.typedText) }
+
+        filterField.window?.makeFirstResponder(filterField)
+        let fieldEditor = try #require(filterField.currentEditor() as? NSTextView)
+        type("NSVi", into: fieldEditor)
+        #expect(reportedTexts.isEmpty)
+
+        let deadline = ContinuousClock.now + .seconds(5)
+        while reportedTexts.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(reportedTexts == ["NSVi"])
+        #expect(fieldEditor.string == "NSVi")
+    }
+
+    @MainActor
+    @Test("A sibling NavigatorTextFilterFieldAdapter in the middle of typing does not write stale recents over Clear Recents")
+    func navigatorTextFilterFieldAdapterTypingSiblingKeepsClearedRecents() throws {
+        let store = InMemoryFilterFieldStateStore()
+        let clearedField = NSFilterTokenField()
+        let clearedAdapter = NavigatorTextFilterFieldAdapter(
+            filterField: clearedField,
+            recentFiltersGroupIdentifier: "shared-group",
+            stateStore: store
+        )
+        let firstToken = try #require(clearedAdapter.filterTokenField(clearedField, tokensFor: "NSObject")?.first)
+        let secondToken = try #require(clearedAdapter.filterTokenField(clearedField, tokensFor: "NSView")?.first)
+        clearedField.filterTokens = [firstToken]
+        clearedField.filterTokens = [secondToken]
+
+        let typingField = NSFilterTokenField(frame: NSRect(x: 0, y: 0, width: 240, height: 22))
+        let typingAdapter = NavigatorTextFilterFieldAdapter(
+            filterField: typingField,
+            recentFiltersGroupIdentifier: "shared-group",
+            stateStore: store
+        )
+        let host = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 320, height: 32))
+        defer { host.tearDown() }
+        host.host(typingField)
+        typingField.window?.makeFirstResponder(typingField)
+        type("NSVi", into: try #require(typingField.currentEditor() as? NSTextView))
+
+        clearedField.clearRecentFilters()
+        NotificationCenter.default.post(name: NSMenu.didSendActionNotification, object: nil)
+
+        #expect(store.filterFieldState(forGroup: "shared-group") == clearedField.encodedState)
+        withExtendedLifetime(typingAdapter) {}
+    }
+
     @MainActor
     @Test("NavigationPopoverAdapter filters locale-independently, caps width at 366, and pushes submenus")
     func navigationPopoverAdapterContracts() throws {

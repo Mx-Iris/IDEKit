@@ -42,8 +42,9 @@ public final class FindQueryFieldMenuAdapter<Payload> {
         delegateProxy.menuProvider = { [weak self] in
             self?.makeMenu()
         }
-        delegateProxy.onChooseRecentIndex = { [weak self] index in
-            self?.handleRecentQueryChosen(at: index)
+        delegateProxy.onChooseRecentQuery = { [weak self] representedObject in
+            guard let recentQuery = representedObject as? FindRecentQueryItem<Payload> else { return }
+            self?.handleRecentQueryChosen(recentQuery)
         }
         delegateProxy.onChooseClearRecents = { [weak self] in
             self?.onClearRecentQueries?()
@@ -65,7 +66,7 @@ public final class FindQueryFieldMenuAdapter<Payload> {
         menu.addItem(NSMenuItem(title: "Recent Queries", action: nil, keyEquivalent: ""))
         guard !recentQueries.isEmpty else { return menu }
 
-        for (index, recentQuery) in recentQueries.enumerated() {
+        for recentQuery in recentQueries {
             let menuItem = NSMenuItem(
                 title: recentQuery.title,
                 action: #selector(FindQueryMenuDelegateProxy.recentQueryChosen(_:)),
@@ -75,7 +76,8 @@ public final class FindQueryFieldMenuAdapter<Payload> {
                 menuItem.attributedTitle = attributedTitle
             }
             menuItem.indentationLevel = 1
-            menuItem.tag = index
+            // The query itself, not its index: the recents may change while the menu is open.
+            menuItem.representedObject = recentQuery
             menuItem.target = delegateProxy
             menu.addItem(menuItem)
         }
@@ -91,9 +93,7 @@ public final class FindQueryFieldMenuAdapter<Payload> {
         return menu
     }
 
-    private func handleRecentQueryChosen(at index: Int) {
-        guard recentQueries.indices.contains(index) else { return }
-        let selectedQuery = recentQueries[index]
+    private func handleRecentQueryChosen(_ selectedQuery: FindRecentQueryItem<Payload>) {
         // Write components into the field first to end any in-progress text editing before reporting.
         queryField.findPatternComponents = selectedQuery.findPatternComponents
         onSelectRecentQuery?(selectedQuery.payload)
@@ -103,7 +103,7 @@ public final class FindQueryFieldMenuAdapter<Payload> {
 @MainActor
 private final class FindQueryMenuDelegateProxy: NSObject, NSFilterSearchFieldDelegate {
     var menuProvider: (() -> NSMenu?)?
-    var onChooseRecentIndex: ((Int) -> Void)?
+    var onChooseRecentQuery: ((Any?) -> Void)?
     var onChooseClearRecents: (() -> Void)?
 
     func menu(for searchField: NSFilterSearchField) -> NSMenu? {
@@ -111,7 +111,7 @@ private final class FindQueryMenuDelegateProxy: NSObject, NSFilterSearchFieldDel
     }
 
     @objc func recentQueryChosen(_ sender: NSMenuItem) {
-        onChooseRecentIndex?(sender.tag)
+        onChooseRecentQuery?(sender.representedObject)
     }
 
     @objc func clearRecentQueriesChosen(_ sender: NSMenuItem) {

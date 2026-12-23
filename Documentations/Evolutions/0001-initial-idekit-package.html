@@ -210,7 +210,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>新建独立 macOS SwiftPM 共享库包 <code>IDEKit</code>（<code>/Volumes/Repositories/Private/Personal/Library/macOS/IDEKit</code>），将 <code>RuntimeViewer</code> 打磨成熟的桌面 IDE 壳层抽离为零 <code>RxSwift</code>、零 <code>CocoaCoordinator</code>、零业务依赖的两层产物：纯 Swift 的 <code>IDEKitCore</code>（多分栏编辑区泛型状态机、活动汇报调度、导航器文本过滤、排序与语义行文本）与 AppKit 层的 <code>IDEKit</code>（工具栏标题进度环、活动胶囊与选择器、分栏与导航器容器、脱 Rx 的 <code>AppKitPlus</code> 控件适配器以及加载/画布辅助），供 <code>Machina</code> 与 <code>RuntimeViewer</code> 直接共用。</p>
+  <p>新建独立 macOS SwiftPM 共享库包 <code>IDEKit</code>，将 <code>RuntimeViewer</code> 打磨成熟的桌面 IDE 壳层抽离为零 <code>RxSwift</code>、零 <code>CocoaCoordinator</code>、零业务依赖的两层产物：纯 Swift 的 <code>IDEKitCore</code>（多分栏编辑区泛型状态机、活动汇报调度、导航器文本过滤、排序与语义行文本）与 AppKit 层的 <code>IDEKit</code>（工具栏标题进度环、活动胶囊与选择器、分栏与导航器容器、脱 Rx 的 <code>AppKitPlus</code> 控件适配器以及加载/画布辅助），供另一个宿主应用与 <code>RuntimeViewer</code> 直接共用。</p>
 </section>
 
 <section id="decisions">
@@ -272,7 +272,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="group" x="680" y="196" width="310" height="164" rx="10"/>
     <text class="group-label" x="694" y="218">Future Downstream Consumers</text>
     <rect class="box-kept" x="698" y="234" width="274" height="50" rx="6"/>
-    <text x="712" y="256">Machina</text>
+    <text x="712" y="256">Other hosts</text>
     <text class="caption" x="712" y="274">@Observable + swift-navigation (direct closures)</text>
     <rect class="box-kept" x="698" y="294" width="274" height="50" rx="6"/>
     <text x="712" y="316">RuntimeViewer</text>
@@ -468,13 +468,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="map">
   <h2>改动地图</h2>
-  <p>全部文件新建于 <code>/Volumes/Repositories/Private/Personal/Library/macOS/IDEKit</code>：</p>
+  <p>全部文件新建于 <code>IDEKit</code> 仓库：</p>
   <div class="table-wrap">
   <table>
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
       <tr><td><code>Package.swift</code>、<code>.gitignore</code>、<code>LICENSE</code>、<code>AGENTS.md</code>、<code>CLAUDE.md</code>、<code>Sources/IDEKit/IDEKit.swift</code></td><td><span class="tag tag-added">新增</span></td><td>双产物包清单、<code>AppleInternal</code> 默认 trait、本地覆盖与伞文件</td><td>建立零 RxSwift 与 Swift 6 编译基线</td><td class="numeric">1</td></tr>
-      <tr><td><code>Sources/IDEKitCore/EditorArea/*</code> · <code>EditorLayout</code>, <code>EditorArea&lt;Entry&gt;</code>, <code>NavigationHistory</code>, <code>TabBarSnapshot</code>, <code>Metrics</code></td><td><span class="tag tag-added">新增</span></td><td>独立标识符、两层分栏树、泛型历史栈、多标签窗格状态机与度量</td><td>让 <code>RuntimeViewer</code> 与 <code>Machina</code> 共用编辑区状态机</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/IDEKitCore/EditorArea/*</code> · <code>EditorLayout</code>, <code>EditorArea&lt;Entry&gt;</code>, <code>NavigationHistory</code>, <code>TabBarSnapshot</code>, <code>Metrics</code></td><td><span class="tag tag-added">新增</span></td><td>独立标识符、两层分栏树、泛型历史栈、多标签窗格状态机与度量</td><td>让 <code>RuntimeViewer</code> 与另一个宿主应用共用编辑区状态机</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/IDEKitCore/Activity/*</code> · <code>ActivityReport</code>, <code>ActivityRunTracker</code>, <code>ActivityReportSelector</code>, <code>ToolbarActivityState</code></td><td><span class="tag tag-added">新增</span></td><td>泛型活动报告、4s/3s 调度器与合并后的优先级分段活动状态</td><td>消除跨模块重复镜像并复刻 Xcode 调度时序</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/IDEKitCore/Filtering/*</code> &amp; <code>Presentation/RowText.swift</code></td><td><span class="tag tag-added">新增</span></td><td>语言无关 <code>NavigatorTextFilter</code>、可插拔 <code>FilterMatching</code>、修复版 <code>OpenQuicklyRanking</code>、<code>RowText</code></td><td>保持零第三方依赖并修复无序 range 与次级分数</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/IDEKit/Toolbar/TitleToolbarItem.swift</code>、<code>TitleActivityIndicatorView.swift</code>、<code>CollapsibleProgressLayer.swift</code>、<code>TitleDocumentIcon.swift</code>、<code>NavigationHistoryToolbarItem.swift</code></td><td><span class="tag tag-added">新增</span></td><td>标题进度环工具栏项与前进/后退历史菜单项（去 SnapKit / SFSymbols）</td><td>保留四组优先级、<code>compressedMinSize</code> 与防空菜单红线</td><td class="numeric">4</td></tr>
@@ -572,7 +572,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <div class="details-body">
       <ul>
         <li><code>c0654fc6..4ae9900d</code> 共 27 个提交全属 kernelcache 支持（提案 0138），无新增或变更 IDE 壳层。</li>
-        <li>OKLCH 调暗仅用于源码编辑器（Tab Bar 用 0.55 alpha，Jump Bar 用 <code>.secondaryLabelColor</code>），已在 <code>SourceEditorExtensionsCore</code> 落地，不重复抽。</li>
+        <li>OKLCH 调暗仅用于源码编辑器（Tab Bar 用 0.55 alpha，Jump Bar 用 <code>.secondaryLabelColor</code>），已在源码编辑器桥接库落地，不重复抽。</li>
         <li><code>UIFoundation</code> 0054 位于 <code>main</code>（<code>6128a8a</code>）尚未打 <code>0.56.0</code> tag，本包先支持本地路径覆盖并以 <code>main</code> 声明远端。</li>
         <li><code>FloatingPlatterView</code> 改由 <code>AppKitPlus.NSEffectView</code> 替代，<code>CenteringClipView</code> 已被 <code>AppKitPlus.NSCanvasClipView</code> 覆盖。</li>
         <li><code>SnapKit</code> 与 <code>SFSymbols</code> 仅用于少量约束与系统图标名，可全部改用原生 <code>NSLayoutConstraint</code> 与 <code>NSImage(systemSymbolName:)</code>。</li>
@@ -585,7 +585,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>影响与非目标</h2>
   <div class="callout callout-note">
     <p class="callout-title">纯新增独立共享库，零源码破坏</p>
-    <p>本批次不改动 <code>RuntimeViewer</code> 与 <code>Machina</code>；后续接入时 <code>RuntimeViewer</code> 在宿主侧为闭包适配器包薄 <code>.rx</code> 转发，<code>Machina</code> 直接接 <code>@Observable</code> 与 <code>swift-navigation</code>。</p>
+    <p>本批次不改动 <code>RuntimeViewer</code> 与另一个宿主应用；后续接入时 <code>RuntimeViewer</code> 在宿主侧为闭包适配器包薄 <code>.rx</code> 转发，另一个宿主应用直接接 <code>@Observable</code> 与 <code>swift-navigation</code>。</p>
   </div>
   <ul>
     <li><strong>非目标</strong>：不引入 <code>RxSwift</code> / <code>Combine</code> / <code>CocoaCoordinator</code> / <code>SnapKit</code> / <code>SFSymbols</code> / <code>Ifrit</code> / <code>FuzzySearch</code>；不重复实现 OKLCH 调暗；不迁入 UIKit、词云、HUD 视图；本批次不建远端仓库、不推送、不接入消费仓。</li>
@@ -618,8 +618,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>默认构型（<code>AppleInternal</code> 开）</strong>：<code>USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit</code> → 退出码 <code>0</code>，0 警告，<strong>50 tests in 13 suites passed</strong>（<code>TestingSupportTests</code> 2/1，<code>IDEKitTests</code> 32/6，<code>IDEKitCoreTests</code> 16/6）。</li>
-    <li><strong>公开构型（<code>--disable-default-traits</code>，<code>AppleInternal</code> 关）</strong>：<code>USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits --scratch-path /Volumes/DerivedData/Agents.noindex/antigravity/SwiftPM/IDEKit-Public</code> → 退出码 <code>0</code>，0 警告，<strong>50 tests in 13 suites passed</strong>。</li>
+    <li><strong>默认构型（<code>AppleInternal</code> 开）</strong>：<code>USING_LOCAL_DEPENDENCIES=1 queued-build swift test</code> → 退出码 <code>0</code>，0 警告，<strong>50 tests in 13 suites passed</strong>（<code>TestingSupportTests</code> 2/1，<code>IDEKitTests</code> 32/6，<code>IDEKitCoreTests</code> 16/6）。</li>
+    <li><strong>公开构型（<code>--disable-default-traits</code>，<code>AppleInternal</code> 关）</strong>：<code>USING_LOCAL_DEPENDENCIES=1 queued-build swift test --disable-default-traits</code> → 退出码 <code>0</code>，0 警告，<strong>50 tests in 13 suites passed</strong>。</li>
     <li><strong>土耳其语 Locale 回归</strong>：<code>LC_ALL=tr_TR.UTF-8 LANG=tr_TR.UTF-8</code> 下 <code>IDEKitCoreTests.NavigatorTextFilterAndRankingTests</code> → 退出码 <code>0</code>，全部通过。</li>
     <li><strong>静态隔离检查</strong>：<code>IDEKitCore</code> 零外部依赖、零 <code>AppKit</code>；全仓 <code>Sources/</code> 零 <code>RxSwift</code>、<code>CocoaCoordinator</code>、<code>SnapKit</code>、<code>SFSymbols</code>、<code>Ifrit</code>、<code>FuzzySearch</code>、<code>SourceEditor</code> 与 <code>localizedStandardContains</code>。</li>
   </ul>
@@ -630,7 +630,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
     <li>待 <code>UIFoundation</code> 发布 <code>0.56.0</code> tag 后，将本包依赖从 <code>branch: "main"</code> 切回 <code>from: "0.56.0"</code>。</li>
     <li>待落地验收后按用户指示创建 GitHub 远端仓库并发布 <code>0.1.0</code>。</li>
-    <li>另开批次推进 <code>Machina</code> 依赖升级与接入，以及 <code>RuntimeViewer</code> 切换并清理旧重复文件。</li>
+    <li>另开批次推进另一个宿主应用依赖升级与接入，以及 <code>RuntimeViewer</code> 切换并清理旧重复文件。</li>
   </ul>
 </section>
 
@@ -646,7 +646,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-22</td><td>Created as Draft</td><td>承接第三批抽取计划，起草新建零 RxSwift 共享桌面 IDE 壳层包 <code>IDEKit</code> 提案。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>可选工序选定</td><td>用了「带验收」，没用「独立方案对比」、「做小实验」。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>核心架构拍板</td><td>采用泛型编辑区状态机、零第三方依赖可插拔过滤匹配、默认开启的 <code>AppleInternal</code> trait 与首版完整套件。</td></tr>
-          <tr><td class="numeric">2026-12-22</td><td>排除重复组件</td><td>排除已由 <code>SourceEditorExtensionsCore</code> 落地的 OKLCH 调暗及 <code>AppKitPlus</code> 已覆盖的底板/裁剪视图。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>排除重复组件</td><td>排除已由源码编辑器桥接库落地的 OKLCH 调暗及 <code>AppKitPlus</code> 已覆盖的底板/裁剪视图。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>Accepted</td><td>用户批准提案，初始化 <code>IDEKit</code> 仓库并开始按步实现。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>泛型适配器内部代理与 <code>FilterFieldStateObservation</code></td><td>泛型适配器改用内部非泛型 <code>@MainActor NSObject</code> 代理；<code>FilterFieldStateStoring</code> 观察返回值改为自取消 <code>FilterFieldStateObservation</code> 避免泄漏。</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>第 1 轮自审修复与裁决</td><td>修复 <code>NaN</code> 钳位、骨架屏快速切换、首项选中与 <code>autosaveName</code>、旋转状态机、高图标约束、栈缩减重建与 Glass 间距，补齐回归测试；保留 Xcode 27 不确定态隐藏计数徽标并记入 <code>ReviewDecisions.md</code>。</td></tr>

@@ -40,7 +40,7 @@ struct TitleToolbarItemAndIndicatorTests {
             showsActivity: true
         )
         // Use a short title so the hover activity subtitle dominates maximumWidthConstraint.
-        item.displayTitle = "Machina"
+        item.displayTitle = "Project"
         item.displaySubtitle = "arm64e"
 
         // Minimum width is strictly positive (never 0) and compressedMinSize includes 8pt viewer padding.

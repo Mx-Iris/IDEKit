@@ -47,6 +47,7 @@
 - **`NavigatorTextFilter` / `NavigationPopoverAdapter`**：一律用显式 `String.CompareOptions` 匹配，严禁调用 `localizedStandardContains`（土耳其语 `tr_TR` 下 `uiview` 无法匹配 `UIView`）。
 - **`NavigationPopoverAdapter`**：记录 `lastCloseEventTimestamp`，拦截点击选择器关闭弹出层瞬间被同一事件再次打开；推入空 `sections` 子菜单时 `activeGroups(for:)` 返回空数组，绝不回退根级分组。
 - **`NavigatorTextFilterFieldAdapter`**：分离 `lastStoreState` 与 `lastFieldEncodedState`，保证共享同一最近过滤分组的多个适配器在收到 `NSMenu.didSendActionNotification` 时仅由实际变化的字段写回 store，避免兄弟适配器用旧状态覆写 Clear Recents。
+- **`NavigatorTextFilterFieldAdapter` 不得实现 `controlTextDidChange(_:)` 去读 `encodedState`**：`NSFilterTokenField` 在键入停顿 0.2 秒后才上报文字；编辑中读它的整个值（`encodedState`、`objectValue`）会立刻触发 `filterTokenFieldDidChangeFilter(_:)`，变成每个字符过滤一次。
 - **`CommonLoadingView`**：初始 `isHidden = true` 防吞点击；`updateLayer()` 仅在目标值变化时写 `backgroundEffectView.isHidden` 与 `progressIndicator.appearance` 防 display pass 死循环。
 - **`NSView+Skeleton` 与 `SkeletonPlaceholderView`**：`NSView+Skeleton` 仅在无已保存状态时快照 `NSTextView` 的编辑/选择/文字色，且将遮罩圆角钳位在 `min(barRect.width / 2, barRect.height / 2)` 并守卫 `lineHeight > 0`；`SkeletonPlaceholderView` 用显式行高 `max(iconLength ?? 0, barsHeight)` 与垂直居中的 `barsContainerView` 避免高图标配矮条纹的 Auto Layout 冲突。
 

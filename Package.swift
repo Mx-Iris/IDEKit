@@ -46,8 +46,10 @@ let uiFoundationTraits: Set<PackageDescription.Package.Dependency.Trait> = [
 
 let package = Package(
     name: "IDEKit",
+    // The platforms besides macOS are for IDEKitCore, which has no AppKit in it; the IDEKit product
+    // builds for macOS only, so a package for several platforms takes it with a platform condition.
     platforms: [
-        .macOS(.v14),
+        .macOS(.v14), .iOS(.v17), .macCatalyst(.v17), .tvOS(.v17), .visionOS(.v1),
     ],
     products: [
         .library(

@@ -109,7 +109,7 @@ struct ToolbarActivityAndPickerTests {
         )
         activityView.hoverEndDelay = 0.03
         let picker = try #require(activityView.leadingPicker)
-        picker.title = "MachinaBinaryWorkspaceTarget"
+        picker.title = "ProjectBinaryWorkspaceTarget"
 
         let reportIdentifier = UUID()
         let longState = ToolbarActivityState(

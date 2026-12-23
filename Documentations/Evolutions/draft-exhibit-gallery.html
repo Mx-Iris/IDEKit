@@ -210,7 +210,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>新增一个可滚动的页面，竖排多张可折叠的卡片，每张卡片一个标题栏加一段由宿主提供的内容。Machina 用它把一个函数的全部引用处排在一页里，每张卡片放一段代码，不必逐条点开再返回。</p>
+  <p>新增一个可滚动的页面，竖排多张可折叠的卡片，每张卡片一个标题栏加一段由宿主提供的内容。宿主可以用它把一个条目的全部引用处排在一页里，每张卡片放一段代码，不必逐条点开再返回。</p>
   <p>卡片可以选中、用键盘移动和折叠；读到长卡片中段时，它的标题浮在页面顶部。IDEKit 只管卡片，不认识代码编辑器：内容是宿主给的视图控制器。</p>
 </section>
 
@@ -255,7 +255,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>宿主用 <code>preferredFirstResponder</code> 把键盘焦点交给页面，不必等用户先点一下。</li>
       </ul>
     </li>
-    <li><strong>打开</strong>：双击标题栏或按 Return 触发 <code>onActivateExhibit</code>，由宿主决定（Machina 是跳到那处引用）。Xcode 只有双击，Return 是这里加的，免得键盘用户打不开。</li>
+    <li><strong>打开</strong>：双击标题栏或按 Return 触发 <code>onActivateExhibit</code>，由宿主决定（例如跳到那处引用）。Xcode 只有双击，Return 是这里加的，免得键盘用户打不开。</li>
     <li><strong>无障碍</strong>：画廊是列表，每张卡片是带标题的组，折叠按钮读出「展开 / 折叠」和卡片标题。</li>
   </ul>
   <h3>非目标</h3>
@@ -699,8 +699,8 @@ package struct ExhibitGalleryLayout: Sendable {
   <h3>下游影响</h3>
   <ul>
     <li>本仓库：<code>IDEKitCore</code>（<code>package</code> 类型）、<code>IDEKit</code>。</li>
-    <li><code>Machina</code>：引用页直接使用。</li>
-    <li><code>SourceEditorExtensions</code>：要把 SourceEditor 放进卡片，需要在那边写一个内容控制器：关掉自己的竖滚动、上报高度、遵循 <code>ExhibitVisibleRectObserving</code> 换掉布局可见区。这是那个仓库的另一份改动，不在本提案里。</li>
+    <li>另一个宿主应用：引用页直接使用。</li>
+    <li>源码编辑器桥接库：要把 SourceEditor 放进卡片，需要在那边写一个内容控制器：关掉自己的竖滚动、上报高度、遵循 <code>ExhibitVisibleRectObserving</code> 换掉布局可见区。这是那个仓库的另一份改动，不在本提案里。</li>
   </ul>
   <h3>文档与示例</h3>
   <p>release note 写一句：新增代码片段画廊 <code>ExhibitGalleryViewController</code>。</p>
@@ -811,7 +811,7 @@ package struct ExhibitGalleryLayout: Sendable {
       <table>
         <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
         <tbody>
-          <tr><td class="numeric">2026-12-22</td><td>Created as Draft</td><td>盘点 Xcode 27.2 可移植的 IDE 组件时选中，Machina 要用它列出一个函数的全部引用处</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>Created as Draft</td><td>盘点 Xcode 27.2 可移植的 IDE 组件时选中，宿主要用它列出一个条目的全部引用处</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>自己排布卡片，不用 <code>NSCollectionView</code></td><td>组合布局有吸顶标题，但一张卡片可能高几万点、高度随时上报，集合视图的自适应高度难以保证同一帧到位</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>用一组值类型描述卡片，不照搬 Xcode 的数据源协议</td><td>Xcode 的协议有二十多个方法，且标识不变时不刷新标题</td></tr>
           <tr><td class="numeric">2026-12-22</td><td>内容用视图控制器，高度走 <code>preferredContentSize</code></td><td>AppKit 已有父子通知，内容不必认识画廊</td></tr>
