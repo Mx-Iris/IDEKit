@@ -242,12 +242,8 @@ public final class NavigatorTextFilterFieldAdapter: NSObject, NSFilterTokenField
 
     // MARK: - NSFilterTokenFieldDelegate
 
-    public func controlTextDidChange(_ notification: Notification) {
-        guard !isTakingUpSavedState else { return }
-        lastEditingString = filterField.editingString
-        lastFieldEncodedState = filterField.encodedState
-    }
-
+    // Typed text arrives here once typing has paused for 0.2 seconds. Do not implement `controlTextDidChange(_:)` to
+    // read `encodedState`: reading the field's whole value while it is edited reports the text at once, at every key.
     public func filterTokenFieldDidChangeFilter(_ tokenField: NSFilterTokenField) {
         guard !isTakingUpSavedState else { return }
         let updatedFilter = currentFilter
