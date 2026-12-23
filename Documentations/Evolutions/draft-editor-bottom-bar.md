@@ -90,7 +90,7 @@
 | `Sources/IDEKit/BottomBar/EditorBottomBarContainerView.swift` · `EditorBottomBarContainerView` | 新增 | 铺满内容、底部安全区、背景、隐藏 | 三处容易搭错的地方收在一起 | 3 |
 | `Tests/IDEKitTests/EditorBottomBarTests.swift` | 新增 | 合并次序、切换、文字条目、安全区、点击 | 行为 | 1–3 |
 | `Tests/TestingSupport/TestWindowHost.swift` | 修改 | 先让窗口布局一次，再按 `contentLayoutRect` 放内容视图 | 内容视图带约束时，第一次布局之前这个值差一个窗口高 | 3 |
-| `Examples/IDEKitExample/IDEKitExample/Demos/EditorBottomBarDemoViewController.swift` | 新增 | 两个文本分栏加一条底栏 | 演示与验收 | 4 |
+| `Examples/IDEKitExample/IDEKitExample/Demos/EditorBottomBarDemoViewController.swift` | 新增 | 两个文本分栏加一条底栏，带改宽度的滑块和收起的开关 | 演示与验收 | 4 |
 | `Examples/IDEKitExample/IDEKitExample/Catalog/DemoCatalog.swift` | 修改 | 登记这一页 | 示例入口 | 4 |
 | `Documentations/Guides/EditorBottomBar.md` | 新增 | 怎么接、焦点切换、Xcode 的文字写法、契约 | 宿主怎么用 | 5 |
 | `Documentations/Internal/AppKitRegressionContracts.md` | 修改 | 加「编辑器底栏」一节 | 看着能简化、其实不能 | 5 |
@@ -311,12 +311,12 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
      - 宿主设在自己内容上的安全区不被改动
    - 验收：同一条命令 → 退出码 0；指针形状与背景效果放到步骤 4 的示例里看
    - 证据：两种配置跑全部测试都是退出码 0，三条汇总行 2、290、87 个通过，零警告；去掉安全区与隐藏的实现时 7 个测试失败
-4. **示例页** —— `EditorBottomBarDemoViewController.swift`、`DemoCatalog.swift`、`AGENTS.md`
+4. ✅ **示例页** —— `EditorBottomBarDemoViewController.swift`、`DemoCatalog.swift`、`AGENTS.md`
    - 依赖：步骤 2、3
-   - 行为：两个文本分栏，点哪个哪个有焦点，行列号跟着光标走；`-IDEKitExampleDemo editorBottomBar`，状态 `trailingPane`（焦点在右边）、`narrow`（窗口收窄）、`scrolledToEnd`（两边滚到底）
+   - 行为：两个文本分栏，点哪个哪个有焦点，行列号跟着光标走；页顶的滑块改编辑区的宽度，复选框收起整条栏；`-IDEKitExampleDemo editorBottomBar`，状态 `trailingPane`（焦点在右边）、`narrow`（编辑区收到最窄）、`scrolledToEnd`（两边滚到底）
    - 验收：三个状态在浅色、深色下各截一张图 → 与「界面原型图」一致；`scrolledToEnd` 里两边最后一行都完整露在栏上面，栏底下隐约有内容
    - 证据：（实现时填）
-5. **文档** —— 使用指南、回归契约、索引
+5. ✅ **文档** —— 使用指南、回归契约、索引
    - 依赖：步骤 4
    - 行为：指南里的例子能编译；契约写明内容对象只能在一条栏里、文字条目为什么不用贴合内容、`captureView` 为什么在内容后面
    - 验收：`queued-build swift test` 两种 trait 配置各跑一次 → 退出码 0、零警告、汇总行齐全
@@ -325,7 +325,7 @@ release note 写一句：新增编辑器底栏 `EditorBottomBarContainerView`。
 C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
    - 验收：要你看，在示例页里试：
      - 在两个分栏之间切换焦点，行列号跟着换，两端的按钮不动
-     - 把窗口慢慢收窄再拉宽，行列号先整个消失，再完整回来
+     - 用页顶的 Width 滑块慢慢收窄再拉宽，行列号先整个消失，再完整回来
      - 指针移到栏上变成箭头，点空白处光标不动
      - 快速滚动时栏底下的模糊效果不闪
    - 证据：（实现时填）
@@ -357,3 +357,4 @@ C1. **检查点：像 Xcode 那样的一条底栏** —— 依赖：步骤 1–5
 | 2026-12-23 | 栏高设在内容外面的一层上，不设在 `contentView` 上 | 宿主可能也给自己的内容设了 `additionalSafeAreaInsets`，直接赋值会盖掉它 |
 | 2026-12-23 | 文字条目记住宿主设的 `isHidden` | 否则关掉行列号之后，光标一动它又出现 |
 | 2026-12-23 | 指针用 `NSCursorInteraction`，不自己加跟踪区域 | AppKitPlus 已有，栏里的输入框还能保留自己的光标 |
+| 2026-12-23 | 示例页用滑块改编辑区的宽度，不靠窗口 | 示例窗口有最小宽度，收到最窄时栏上仍放得下行列号 |

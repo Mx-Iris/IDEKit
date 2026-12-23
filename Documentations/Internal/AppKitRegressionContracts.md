@@ -106,3 +106,16 @@
 - **`takeFocus(from:)` 被拒绝时用 `endEditing(for: nil)` 强制结束**：输入框的值不合法时会拒绝交出焦点，而它所在的标题栏照样要隐藏。（`focusInTextFieldThatRefuses`）
 - **`verticalPageScroll` 要加上标题栏的高度**：AppKit 翻一页的距离是可见高度减去它，默认只留 10 pt；浮动标题盖住 36 pt，不加就每翻一页漏读一两行。（`pageOverlap`）
 - **Page Up 与 Page Down 要自己转给滚动视图**：这两个键送来的是 `scrollPageUp(_:)` 与 `scrollPageDown(_:)`，`NSScrollView` 只认 `pageUp(_:)` 与 `pageDown(_:)`。（`scrollingKeys`）
+
+## 9. 编辑器底栏（`BottomBar/`）
+
+下面几条看着能简化，其实不能。括号里是守着它的测试，都在 `Tests/IDEKitTests/EditorBottomBarTests.swift`。
+
+- **一份内容只能在一条栏里，先离开再进入**（`EditorBottomBar.editorContent` 的 `didSet`）：先让原来那条栏的 `editorContent` 变成 `nil`，再登记到这条。次序反过来，同一个 `NSControlBarItem` 会有一刻同时在两条栏上，`NSControlBar` 的说明把这列为使用错误。发布版对此不报错，所以测试只守着「离开原来那条栏」，守不住次序。（`contentInAnotherBar`）
+- **每次都把两端的完整数组重设一遍**（`updateItemGroups()`）：宿主分两步把条目从一端挪到另一端时，中间会有一刻两端都列着它，`NSControlBar` 只留在后设的那端。只设有变化的一端，它从那端去掉之后就两端都没有了。（`moveToTheOtherEnd`）
+- **文字条目用固定宽度，不用「贴合内容」**（`EditorStatusTextItem`）：贴合内容的条目放不下时先变窄，`Line: 12345` 会被切成 `Line: 12`，读起来是另一个数。（`textInNarrowBar`）
+- **宿主设的 `isHidden` 要单独记着**：只按「文字是否为空」设，用户关掉的行列号会在光标下一次移动时回来。（`textHiddenByHost`）
+- **栏高设在 `contentSafeAreaView` 上，不设在宿主的 `contentView` 上**：后者会盖掉宿主自己设的 `additionalSafeAreaInsets`。（`safeAreaOfHost`）
+- **`captureView` 必须在内容后面、与栏同一位置**（`EditorBottomBarContainerView`）：边缘效果那层近乎不透明的底色是从它截的。不放进视图层级，或放到内容前面，栏的背景就没有底色。（`backgroundOfBar`）
+- **背景按 `captureView` 有没有来选，不按系统版本**：系统里没有 `NSScrollPocket` 时，`ScrollPocketView` 是一个空视图，栏会变成透明的。（`backgroundOfBar`）
+- **栏上要有自己的指针**（`NSCursorInteraction`）：文本视图的跟踪区域不知道自己被盖住了，不设的话指针在栏上可能仍是文本光标。测试只查它在不在，效果要用鼠标试。（`pointerOverBar`）

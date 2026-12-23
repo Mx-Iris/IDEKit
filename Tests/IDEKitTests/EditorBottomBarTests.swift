@@ -216,6 +216,16 @@ struct EditorBottomBarTests {
         host.windowHost.layout()
         #expect(host.visibleViews == [items[1].view, items[0].view])
         #expect(items[1].view.frame.minX == 8)
+
+        // Listed at both ends for a while, as an item on its way from one to the other can be.
+        content.leadingItemGroups = [[items[0]]]
+        content.trailingItemGroups = [[items[1]]]
+        content.leadingItemGroups = [items]
+        host.windowHost.layout()
+        content.leadingItemGroups = [[items[0]]]
+        host.windowHost.layout()
+        #expect(host.visibleViews == items.map(\.view))
+        #expect(items[1].view.frame.maxX == host.bottomBar.controlBar.bounds.maxX - 8)
         host.windowHost.tearDown()
     }
 
