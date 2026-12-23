@@ -63,7 +63,9 @@ private final class BottomBarHost {
     }
 
     var visibleSeparatorCount: Int {
-        bottomBar.controlBar.subviews.filter { !($0 is ItemView) && !$0.isHidden }.count
+        let controlBar = bottomBar.controlBar
+        let itemViews = (controlBar.leadingItemGroups + controlBar.trailingItemGroups).joined().map(\.view)
+        return controlBar.subviews.filter { !itemViews.contains($0) && !$0.isHidden }.count
     }
 }
 
@@ -264,5 +266,121 @@ struct EditorBottomBarTests {
         host.windowHost.layout()
         #expect(host.visibleViews == [item.view])
         host.windowHost.tearDown()
+    }
+
+    // MARK: - Text
+
+    @Test("A text item looks like the caret position in Xcode")
+    func appearanceOfText() throws {
+        let item = EditorStatusTextItem(text: "Line: 12  Col: 5")
+        let label = try #require(item.view as? NSTextField)
+
+        #expect(label.stringValue == "Line: 12  Col: 5")
+        #expect(label.font == .monospacedDigitSystemFont(ofSize: 11, weight: .medium))
+        #expect(label.textColor == .secondaryLabelColor)
+        #expect(!label.isEditable && !label.isSelectable)
+        #expect(item.leadingMargin == 6)
+        #expect(item.trailingMargin == 6)
+    }
+
+    @Test("The items beside a text move when it gets longer or shorter, without new groups")
+    func changeOfText() throws {
+        let host = BottomBarHost()
+        let positionItem = EditorStatusTextItem(text: "Line: 1  Col: 1")
+        let neighborItem = makeItem()
+        let areaItem = makeItem()
+        host.bottomBar.areaContent.trailingItemGroups = [[areaItem]]
+        host.bottomBar.editorContent = EditorBottomBarContent(trailingItemGroups: [[neighborItem, positionItem]])
+        host.windowHost.layout()
+        let neighborView = try #require(neighborItem.view as? ItemView)
+        let initialFrame = neighborView.frame
+        let initialTextWidth = positionItem.view.frame.width
+
+        positionItem.text = "Line: 123456  Col: 12"
+        host.windowHost.layout()
+        let addedWidth = positionItem.view.frame.width - initialTextWidth
+        #expect(addedWidth > 0)
+        #expect(neighborView.frame.minX == initialFrame.minX - addedWidth)
+
+        positionItem.text = "Line: 1  Col: 1"
+        host.windowHost.layout()
+        #expect(neighborView.frame == initialFrame)
+        #expect(neighborView.superviewChangeCount == 1)
+        host.windowHost.tearDown()
+    }
+
+    @Test("An empty text leaves the bar along with its separator, and comes back with the next one")
+    func emptyText() {
+        let host = BottomBarHost()
+        let positionItem = EditorStatusTextItem()
+        host.bottomBar.areaContent.trailingItemGroups = [[makeItem()]]
+        host.bottomBar.editorContent = EditorBottomBarContent(trailingItemGroups: [[positionItem]])
+        host.windowHost.layout()
+        #expect(positionItem.isHidden)
+        #expect(host.visibleSeparatorCount == 0)
+
+        positionItem.text = "3 lines"
+        host.windowHost.layout()
+        #expect(!positionItem.isHidden)
+        #expect(!positionItem.view.isHidden)
+        #expect(host.visibleSeparatorCount == 1)
+
+        positionItem.text = ""
+        host.windowHost.layout()
+        #expect(positionItem.view.isHidden)
+        #expect(host.visibleSeparatorCount == 0)
+        host.windowHost.tearDown()
+    }
+
+    @Test("A text the host has hidden stays hidden while it changes")
+    func textHiddenByHost() {
+        let item = EditorStatusTextItem(text: "Line: 1  Col: 1")
+        #expect(!item.isHidden)
+
+        item.isHidden = true
+        item.text = "Line: 2  Col: 1"
+        #expect(item.isHidden)
+        item.text = ""
+        item.text = "Line: 3  Col: 1"
+        #expect(item.isHidden)
+
+        item.isHidden = false
+        #expect(!item.isHidden)
+        item.text = ""
+        item.isHidden = false
+        #expect(item.isHidden)
+    }
+
+    @Test("A text without room for all of it is hidden, never cut off")
+    func textInNarrowBar() {
+        let host = BottomBarHost(width: 300)
+        let leadingItem = makeItem()
+        let positionItem = EditorStatusTextItem(text: "Line: 12345  Col: 123")
+        let textWidth = positionItem.view.frame.width
+        host.bottomBar.areaContent.leadingItemGroups = [[leadingItem]]
+        host.bottomBar.editorContent = EditorBottomBarContent(trailingItemGroups: [[positionItem]])
+        host.windowHost.layout()
+        #expect(!positionItem.view.isHidden)
+
+        // From the leading edge: a margin of 8, the leading item, the text, its own margin of 6, and 8 again.
+        // The room before the text gives way, as nothing is cut off by that.
+        let neededWidth = 8 + 40 + textWidth + 6 + 8
+        for (width, isHidden) in [(neededWidth + 1, false), (neededWidth - 1, true), (90, true), (300, false)] {
+            host.setWidth(width)
+            #expect(positionItem.view.isHidden == isHidden, "at a width of \(width)")
+            #expect(positionItem.view.frame.width == textWidth)
+        }
+        host.windowHost.tearDown()
+    }
+
+    @Test("All digits are equally wide")
+    func widthOfDigits() {
+        let item = EditorStatusTextItem(text: "111")
+        let width = item.view.frame.width
+        #expect(width > 0)
+
+        item.text = "888"
+
+        #expect(item.view.frame.width == width)
     }
 }
