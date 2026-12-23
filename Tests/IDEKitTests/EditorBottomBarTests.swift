@@ -459,6 +459,12 @@ struct EditorBottomBarTests {
 
         #expect(item.view.frame.height == singleLineItem.view.frame.height)
         #expect(item.view.frame.width > singleLineItem.view.frame.width)
+
+        // Nothing is left to show of these.
+        item.text = "\n\r\n"
+        #expect(item.isHidden)
+        item.text = "\nDone\n"
+        #expect(!item.isHidden)
     }
 
     @Test("All digits are equally wide")

@@ -55,6 +55,6 @@ public final class EditorStatusTextItem: NSControlBarItem {
     }
 
     private func updateVisibility() {
-        super.isHidden = isHiddenByHost || text.isEmpty
+        super.isHidden = isHiddenByHost || label.stringValue.isEmpty
     }
 }
