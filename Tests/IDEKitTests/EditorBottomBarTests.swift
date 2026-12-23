@@ -283,6 +283,22 @@ struct EditorBottomBarTests {
         secondHost.windowHost.tearDown()
     }
 
+    @Test("A bar's own content can't be the content of a pane")
+    func areaContentAsEditorContent() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bottomBar = EditorBottomBar()
+                bottomBar.editorContent = bottomBar.areaContent
+            }
+        }
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bottomBar = EditorBottomBar()
+                EditorBottomBar().editorContent = bottomBar.areaContent
+            }
+        }
+    }
+
     @Test("In a narrow bar the pane's trailing items go first, then the host's, and leading ones stay")
     func narrowBar() {
         let host = BottomBarHost(width: 400)
@@ -435,6 +451,16 @@ struct EditorBottomBarTests {
         host.windowHost.tearDown()
     }
 
+    @Test("A text with line breaks stays on one line")
+    func textWithLineBreaks() {
+        let singleLineItem = EditorStatusTextItem(text: "3 errors")
+
+        let item = EditorStatusTextItem(text: "3 errors\nin 2 files\r\nand more")
+
+        #expect(item.view.frame.height == singleLineItem.view.frame.height)
+        #expect(item.view.frame.width > singleLineItem.view.frame.width)
+    }
+
     @Test("All digits are equally wide")
     func widthOfDigits() {
         let item = EditorStatusTextItem(text: "111")
@@ -522,6 +548,27 @@ struct EditorBottomBarTests {
             #expect(host.documentFrame(in: scrollView).minY == container.bottomBar.frame.maxY)
         }
         host.windowHost.tearDown()
+    }
+
+    @Test("A container lower than the bar doesn't let it out at the top")
+    func containerLowerThanBar() {
+        let windowHost = TestWindowHost(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300))
+        let rootView = NSView()
+        let container = EditorBottomBarContainerView(contentView: NSView())
+        container.translatesAutoresizingMaskIntoConstraints = false
+        rootView.addSubview(container)
+        NSLayoutConstraint.activate([
+            container.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
+            container.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+            container.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+            container.heightAnchor.constraint(equalToConstant: 10),
+        ])
+        windowHost.host(rootView)
+
+        #expect(container.frame.height == 10)
+        #expect(container.bottomBar.frame.height == container.bottomBar.intrinsicContentSize.height)
+        #expect(container.bottomBar.visibleRect.height == 10)
+        windowHost.tearDown()
     }
 
     @Test("The background is the system's edge effect where there is one, and a material otherwise")

@@ -133,8 +133,8 @@ class ExhibitHeaderView: LayerBackedView {
     }
 
     private func applyConfiguration(replacing previousConfiguration: Configuration?) {
-        titleLabel.stringValue = configuration.title
-        subtitleLabel.stringValue = configuration.subtitle
+        titleLabel.stringValue = configuration.title.onOneLine
+        subtitleLabel.stringValue = configuration.subtitle.onOneLine
         iconView.image = configuration.icon
         iconView.isHidden = configuration.icon == nil
         toolTip = configuration.toolTip

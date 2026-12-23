@@ -115,6 +115,18 @@ struct ExhibitGalleryTests {
 
         // MARK: Layout
 
+        @Test("A title and a subtitle with line breaks stay on one line")
+        func lineBreaks() {
+            show(title: "main argc argv", subtitle: "3 references in 2 files")
+            let titleRect = alignmentRect(of: headerView.titleLabel)
+            let subtitleRect = alignmentRect(of: headerView.subtitleLabel)
+
+            show(title: "main\nargc\r\nargv", subtitle: "3 references\nin 2 files")
+
+            #expect(alignmentRect(of: headerView.titleLabel) == titleRect)
+            #expect(alignmentRect(of: headerView.subtitleLabel) == subtitleRect)
+        }
+
         @Test("The button, icon, title and subtitle follow each other from the leading edge")
         func leadingItems() {
             show(subtitle: "3 references")

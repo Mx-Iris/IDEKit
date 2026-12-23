@@ -46,6 +46,8 @@ public final class EditorBottomBarContainerView: LayerBackedView {
         self.contentView = contentView
         (bottomBarBackgroundView, backgroundCaptureView) = Self.makeBottomBarBackground()
         super.init(frame: .zero)
+        // A container dragged lower than the bar would let it out at the top, over whatever is there.
+        clipsToBounds = true
 
         for view in [contentSafeAreaView, contentView] {
             view.translatesAutoresizingMaskIntoConstraints = false

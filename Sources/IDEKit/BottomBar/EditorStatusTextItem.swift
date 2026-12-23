@@ -20,7 +20,8 @@ public final class EditorStatusTextItem: NSControlBarItem {
 
     /// Whether the text is left out of the bar: because it is empty, or because this was set.
     ///
-    /// What is set here holds for every later text.
+    /// What is set here holds for every later text. As an empty text reads as hidden too, keep the user's
+    /// choice somewhere else and set it here, rather than turning around what this returns.
     public override var isHidden: Bool {
         get {
             super.isHidden
@@ -47,7 +48,7 @@ public final class EditorStatusTextItem: NSControlBarItem {
     }
 
     private func updateLabel() {
-        label.stringValue = text
+        label.stringValue = text.onOneLine
         // The item keeps the width of its view: one that fits its content would be cut off in a narrow bar.
         label.sizeToFit()
         updateVisibility()
