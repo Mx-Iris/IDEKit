@@ -12,8 +12,8 @@ import UIFoundation
 /// container.bottomBar.areaContent.leadingItemGroups = [[debugAreaItem]]
 /// ```
 ///
-/// Clicks on the bar stay there. Where a sidebar covers a part of the container, the items keep to the
-/// rest of it: they are laid out within the safe area.
+/// Clicks on the bar stay there. The bar lies above whatever already covers the bottom of the container,
+/// and where a sidebar covers a part of it, the items keep to the rest: both follow the safe area.
 @MainActor
 public final class EditorBottomBarContainerView: LayerBackedView {
     /// The editor area, for instance a split view with a pane for each editor.
@@ -62,7 +62,7 @@ public final class EditorBottomBarContainerView: LayerBackedView {
         NSLayoutConstraint.activate([
             bottomBar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bottomBar.trailingAnchor.constraint(equalTo: trailingAnchor),
-            bottomBar.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bottomBar.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
         ])
 
         for (view, position, sibling) in [

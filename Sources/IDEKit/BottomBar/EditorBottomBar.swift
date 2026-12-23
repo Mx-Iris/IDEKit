@@ -13,8 +13,8 @@ import UIFoundation
 /// bottomBar.editorContent = focusedPaneController.bottomBarContent
 /// ```
 ///
-/// When the bar is too narrow, the pane's trailing items are hidden first and the host's after them.
-/// Leading items stay.
+/// When the bar is too narrow, items that fit their content or fill the bar get narrower first. Then the
+/// pane's trailing items are hidden, and the host's after them. Leading items of a fixed width stay.
 ///
 /// The bar draws only the line along its top. `EditorBottomBarContainerView` puts a background under it
 /// and lets the content of the panes pass below. Its height is its own; give it a width.

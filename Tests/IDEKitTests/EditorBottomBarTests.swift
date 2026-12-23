@@ -147,6 +147,15 @@ struct EditorBottomBarTests {
         host.windowHost.tearDown()
     }
 
+    @Test("Assistive apps present the bar's items as one group with a name")
+    func accessibilityOfBar() {
+        let bottomBar = EditorBottomBar()
+
+        #expect(bottomBar.controlBar.isAccessibilityElement())
+        #expect(bottomBar.controlBar.accessibilityRole() == .group)
+        #expect(bottomBar.controlBar.accessibilityLabel() == "Editor Bottom Bar")
+    }
+
     @Test("Another pane's content replaces the items of the last one, and the host's stay in the bar")
     func changeOfEditorContent() throws {
         let host = BottomBarHost()
@@ -493,6 +502,25 @@ struct EditorBottomBarTests {
         host.windowHost.layout()
         #expect(host.splitView.safeAreaInsets.bottom == 20)
         #expect(host.splitView.additionalSafeAreaInsets.bottom == 20)
+        host.windowHost.tearDown()
+    }
+
+    @Test("The bar lies above what already covers the bottom of the container, and so does the last line")
+    func safeAreaOfContainer() {
+        let host = ContainerHost()
+        let container = host.container
+        let barHeight = container.bottomBar.frame.height
+
+        container.additionalSafeAreaInsets.bottom = 30
+        host.windowHost.layout()
+
+        #expect(container.bottomBar.frame.minY == 30)
+        #expect(container.bottomBar.frame.height == barHeight)
+        #expect(container.bottomBarBackgroundView.frame == container.bottomBar.frame)
+        for scrollView in host.scrollViews {
+            host.scrollToEnd(scrollView)
+            #expect(host.documentFrame(in: scrollView).minY == container.bottomBar.frame.maxY)
+        }
         host.windowHost.tearDown()
     }
 
